@@ -195,18 +195,9 @@ fun TrailLogNav(
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
-            if (useRail) {
-                NavigationRail(modifier = Modifier.align(Alignment.CenterStart)) {
-                    destinations.forEach { item ->
-                        NavigationRailItem(
-                            selected = item.isSelected(null),
-                            onClick = { navigateTopLevel(item.route) },
-                            icon = { DestinationIcon(item = item) },
-                            label = { Text(item.label) }
-                        )
-                    }
-                }
-            }
+            // The rail must be drawn after the Scaffold: siblings later in
+            // a Box paint on top, and the full-size Scaffold would
+            // otherwise cover the rail completely.
             Scaffold(
                 bottomBar = {
                     if (!useRail && isTopLevel) {
@@ -230,6 +221,18 @@ fun TrailLogNav(
                         .padding(start = if (useRail) 80.dp else 0.dp)
                 ) {
                     NavGraphContent()
+                }
+            }
+            if (useRail) {
+                NavigationRail(modifier = Modifier.align(Alignment.CenterStart)) {
+                    destinations.forEach { item ->
+                        NavigationRailItem(
+                            selected = item.isSelected(null),
+                            onClick = { navigateTopLevel(item.route) },
+                            icon = { DestinationIcon(item = item) },
+                            label = { Text(item.label) }
+                        )
+                    }
                 }
             }
         }

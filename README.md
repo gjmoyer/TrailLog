@@ -77,6 +77,16 @@ kotlinx-serialization).
 - One `Scaffold` hosts the nav graph at every size, so folding or
   unfolding never recreates screens or loses map state.
 
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/fold-history.png" width="380" alt="Pixel 10 Pro Fold unfolded: navigation rail and two-column activity grid"><br><b>Unfolded — rail + grid</b></td>
+    <td align="center"><img src="docs/screenshots/fold-tabletop.png" width="380" alt="Pixel 10 Pro Fold half-opened in tabletop posture: map and controls split at the hinge"><br><b>Tabletop — hinge split</b></td>
+  </tr>
+</table>
+
+Captured on a Pixel 10 Pro Fold AVD (API 37). Posture was set with
+`adb emu posture 2` (half-opened) and `adb emu posture 3` (opened).
+
 ## Simulator mode
 
 Settings → *Simulator demo points* generates a synthetic moving track
@@ -130,7 +140,8 @@ Gradle 9.9.2, Compose BOM 2026.12.00, compileSdk 37.2, minSdk 26.
   enrolled biometrics / the Health Connect app; both degrade gracefully
   when unavailable.
 - Fold posture layouts are implemented against `WindowInfoRepository`
-  but were exercised on a phone AVD, not physical foldable hardware.
+  and exercised on a Pixel 10 Pro Fold AVD (unfolded and half-opened
+  tabletop), but not on physical foldable hardware.
 
 ## License
 
