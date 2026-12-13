@@ -48,7 +48,9 @@ class RecordViewModel(
 
     fun refreshCurrentFix() {
         viewModelScope.launch {
-            _currentFix.value = runCatching { locationProvider.currentLocation() }.getOrNull()
+            // Keep the last good fix when a refresh comes back empty.
+            val fix = runCatching { locationProvider.currentLocation() }.getOrNull()
+            if (fix != null) _currentFix.value = fix
         }
     }
 

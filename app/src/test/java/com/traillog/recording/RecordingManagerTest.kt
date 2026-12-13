@@ -37,6 +37,7 @@ class RecordingManagerTest {
     private lateinit var locations: FakeLocationProvider
     private lateinit var scheduler: FakeSyncScheduler
     private lateinit var manager: RecordingManager
+    private var nowMillis = 1_000_000L
 
     @Before
     fun setUp() {
@@ -51,7 +52,8 @@ class RecordingManagerTest {
             activityRepository = repository,
             settingsRepository = settings,
             syncScheduler = scheduler,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            clockMillis = { nowMillis }
         )
     }
 
@@ -136,16 +138,34 @@ class RecordingManagerTest {
     }
 
     @Test
+    fun longGapWhileRecordingAddsNoLiveDistance() = runTest {
+        manager.start(ActivityType.RUN)
+        locations.updates.emit(point(40.0000, 1_000))
+        locations.updates.emit(point(40.0010, 11_000))
+        val before = manager.state.value.distanceMeters
+        assertTrue(before > 100.0)
+
+        // A 600 s GPS outage while still recording: the far-away fix is a
+        // new anchor, not movement, matching TrackMath's saved stats.
+        locations.updates.emit(point(40.0100, 611_000))
+        assertEquals(before, manager.state.value.distanceMeters, 0.001)
+
+        locations.updates.emit(point(40.0110, 621_000))
+        assertTrue(manager.state.value.distanceMeters > before)
+    }
+
+    @Test
     fun pausedTimeIsExcludedFromPersistedElapsed() = runTest {
         val id = manager.start(ActivityType.RUN)
-        Thread.sleep(1_200)
+        nowMillis += 1_200
         manager.pause()
-        Thread.sleep(2_200)
+        nowMillis += 2_200
         manager.finish()
         val stored = repository.getActivity(id)!!
-        assertTrue(
+        assertEquals(
             "elapsed ${stored.elapsedSeconds} should exclude the 2.2 s pause",
-            stored.elapsedSeconds in 0..1
+            1L,
+            stored.elapsedSeconds
         )
     }
 

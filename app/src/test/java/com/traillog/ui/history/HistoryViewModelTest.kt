@@ -11,6 +11,7 @@ import com.traillog.core.domain.model.GeoPoint
 import com.traillog.core.domain.model.TrackPoint
 import com.traillog.core.domain.settings.AppSettings
 import com.traillog.fakes.FakeActivityRepository
+import com.traillog.fakes.FakeHealthPort
 import com.traillog.fakes.FakeLocationProvider
 import com.traillog.fakes.FakeSettingsRepository
 import com.traillog.fakes.FakeSyncScheduler
@@ -62,7 +63,7 @@ class HistoryViewModelTest {
             syncScheduler = FakeSyncScheduler(),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         )
-        viewModel = HistoryViewModel(repository, manager, settings, context)
+        viewModel = HistoryViewModel(repository, manager, settings, FakeHealthPort(), context)
     }
 
     @After

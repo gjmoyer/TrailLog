@@ -14,6 +14,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 /**
@@ -50,7 +51,7 @@ class ActivityRepositoryImpl(
             close(error)
         }
         awaitClose { query.removeListener(listener) }
-    }.conflate()
+    }.conflate().flowOn(ioDispatcher)
 
     override suspend fun getActivity(id: Long): Activity? = withContext(ioDispatcher) {
         queries.selectActivity(id).executeAsOneOrNull()?.toDomain()

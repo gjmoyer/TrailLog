@@ -40,9 +40,9 @@ val appModule = module {
         )
     }
 
-    viewModel { HistoryViewModel(get(), get(), get(), androidContext()) }
+    viewModel { HistoryViewModel(get(), get(), get(), get(), androidContext()) }
     viewModel { RecordViewModel(get(), get(), get()) }
     viewModel { CaptureViewModel(get()) }
-    viewModel { DetailViewModel(get(), get(), get(), get(), get(), androidContext()) }
-    viewModel { SettingsViewModel(get(), get()) }
+    viewModel { DetailViewModel(get(), get(), get(), get(), get(), get(), androidContext()) }
+    viewModel { SettingsViewModel(get(), get(), androidContext()) }
 }

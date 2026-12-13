@@ -52,7 +52,7 @@ kotlinx-serialization).
 
 | Area | What is demonstrated |
 | --- | --- |
-| Compose UI | Material 3, type-safe Navigation Compose routes, adaptive rail/column layouts, fold posture detection (`WindowInfoRepository`) with hinge-aware Record screen panes |
+| Compose UI | Material 3, type-safe Navigation Compose routes, adaptive rail/column layouts, fold posture detection (`rememberFoldInfo`) with hinge-aware Record screen panes |
 | Location | Fused Location (`LocationProvider` port) with high-accuracy priority, GPS fallback, glitch filtering, background-while-recording |
 | Foreground service | Location-type FGS with live notification, Pause/Resume/Finish actions, deep link back into the Record screen |
 | Maps | osmdroid OpenStreetMap rendering (no API key), post-layout camera moves, follow/recenter, route casing + markers |
@@ -71,7 +71,7 @@ kotlinx-serialization).
 - Screens reflow at the 600dp / 840dp breakpoints: bottom bar becomes a
   navigation rail, history becomes a two-pane layout, and detail gains a
   wider content column.
-- The Record screen reads the hinge bounds from `WindowInfoRepository`:
+- The Record screen reads the hinge bounds from `rememberFoldInfo`:
   in tabletop posture the map pane and control pane split at the hinge,
   and in book posture they split side by side at the hinge fraction.
 - One `Scaffold` hosts the nav graph at every size, so folding or
@@ -113,14 +113,14 @@ Gradle 9.9.2, Compose BOM 2026.12.00, compileSdk 37.2, minSdk 26.
 
 ## Tests
 
-58 tests cover the areas most likely to regress:
+63 tests cover the areas most likely to regress:
 
-- `:core:domain` (18) — track statistics edge cases (GPS glitches, pause
+- `:core:domain` (20) — track statistics edge cases (GPS glitches, pause
   gaps, elevation noise), locale-invariant formatters, GPX export.
 - `:core:data` (14) — Open-Meteo and Nominatim clients against a mock
   HTTP engine, plus repository round-trips on an in-memory SQLDelight
   database (ordering, sparkline sampling, delete cascades).
-- `:app` unit tests (23, Robolectric) — the recording state machine
+- `:app` unit tests (26, Robolectric) — the recording state machine
   (start, pause re-anchoring, pause-excluded elapsed time, finish,
   discard, flush retry, GPS-loss banner, simulator mode) and the
   History and Detail ViewModels against in-memory fakes.
@@ -131,15 +131,16 @@ Gradle 9.9.2, Compose BOM 2026.12.00, compileSdk 37.2, minSdk 26.
 
 ## Known limitations
 
-- The SQLDelight schema has no migrations yet; changing the schema
-  requires clearing app data until migrations land.
+- The SQLDelight schema has a migration path (`1.sqm` establishes it);
+  the first real schema change still needs its migration file written
+  and tested against an existing database.
 - Photo capture and barcode scanning need a device/emulator with a
   camera. On a camera-less emulator the Capture screen shows the
   CameraX initialization error instead of raw preview.
 - The biometric prompt and Health Connect write need a device with
   enrolled biometrics / the Health Connect app; both degrade gracefully
   when unavailable.
-- Fold posture layouts are implemented against `WindowInfoRepository`
+- Fold posture layouts are implemented against `rememberFoldInfo`
   and exercised on a Pixel 10 Pro Fold AVD (unfolded and half-opened
   tabletop), but not on physical foldable hardware.
 

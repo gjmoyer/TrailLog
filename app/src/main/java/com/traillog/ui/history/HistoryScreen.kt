@@ -119,7 +119,14 @@ fun HistoryScreen(
 ) {
     val viewModel: HistoryViewModel = koinViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val sparklinePoints by viewModel.sparklinePoints.collectAsStateWithLifecycle()
+    // Sparkline points load per card via viewModel.sparklineFor.
+    var summaryMonth by remember { mutableStateOf(YearMonth.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            summaryMonth = YearMonth.now()
+            kotlinx.coroutines.delay(60_000L)
+        }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var searchActive by rememberSaveable { mutableStateOf(false) }
@@ -291,6 +298,7 @@ fun HistoryScreen(
                             MonthlySummaryCard(
                                 activities = filtered,
                                 settings = uiState.settings,
+                                month = summaryMonth,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                             )
                             if (useGrid) {
@@ -304,7 +312,7 @@ fun HistoryScreen(
                                     items(filtered, key = { it.id }) { activity ->
                                         ActivityCardWithSwipe(
                                             activity = activity,
-                                            points = sparklinePoints[activity.id].orEmpty(),
+                                            points = rememberSparklinePoints(viewModel, activity.id),
                                             settings = uiState.settings,
                                             onOpen = { onOpenActivity(activity.id) },
                                             onDelete = { deleted ->
@@ -336,7 +344,7 @@ fun HistoryScreen(
                                     items(filtered, key = { it.id }) { activity ->
                                         ActivityCardWithSwipe(
                                             activity = activity,
-                                            points = sparklinePoints[activity.id].orEmpty(),
+                                            points = rememberSparklinePoints(viewModel, activity.id),
                                             settings = uiState.settings,
                                             onOpen = { onOpenActivity(activity.id) },
                                             onDelete = { deleted ->
@@ -452,12 +460,21 @@ private fun RecordingBanner(
 }
 
 @Composable
+private fun rememberSparklinePoints(
+    viewModel: HistoryViewModel,
+    activityId: Long
+): List<GeoPoint> {
+    val points by viewModel.sparklineFor(activityId).collectAsStateWithLifecycle()
+    return points
+}
+
+@Composable
 private fun MonthlySummaryCard(
     activities: List<Activity>,
     settings: AppSettings,
+    month: YearMonth,
     modifier: Modifier = Modifier
 ) {
-    val month = YearMonth.now()
     val zone = ZoneId.systemDefault()
     val thisMonth = activities.filter { activity ->
         YearMonth.from(java.time.Instant.ofEpochMilli(activity.startEpochMillis).atZone(zone)) == month

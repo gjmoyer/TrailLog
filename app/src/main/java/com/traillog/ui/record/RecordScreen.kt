@@ -49,6 +49,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -92,7 +95,6 @@ import com.traillog.core.domain.repository.LocationProvider
 import com.traillog.core.domain.repository.SettingsRepository
 import com.traillog.core.domain.settings.AppSettings
 import com.traillog.recording.RecordingManager
-import com.traillog.recording.RecordingService
 import com.traillog.recording.RecordingState
 import com.traillog.recording.RecordingStatus
 import com.traillog.ui.adaptive.rememberFoldInfo
@@ -160,8 +162,8 @@ fun RecordScreen(
     val selectedType = runCatching { ActivityType.valueOf(selectedTypeName) }
         .getOrDefault(ActivityType.HIKE)
     var showDiscardConfirm by remember { mutableStateOf(false) }
-    var serviceStartError by remember { mutableStateOf<String?>(null) }
     var followMap by rememberSaveable { mutableStateOf(true) }
+    var containerWindowPos by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
     val recordLifecycleOwner = LocalLifecycleOwner.current
 
@@ -196,15 +198,7 @@ fun RecordScreen(
         permissionLauncher.launch(wanted.toTypedArray())
     }
 
-    LaunchedEffect(recording.status, recording.activityId) {
-        if (recording.status == RecordingStatus.RECORDING && recording.activityId != null) {
-            try {
-                RecordingService.start(context)
-            } catch (error: Exception) {
-                serviceStartError = error.message ?: "Foreground service could not start"
-            }
-        }
-    }
+    // RecordingManager.start owns foreground-service startup.
     val composedAtMillis = remember { System.currentTimeMillis() }
     LaunchedEffect(recording.lastFinishedActivityId) {
         val finishedId = recording.lastFinishedActivityId
@@ -234,21 +228,33 @@ fun RecordScreen(
         null
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { containerWindowPos = it.positionInWindow() }
+    ) {
         val isRecordingSession = recording.status != RecordingStatus.IDLE
         val mapPoint = recording.points.lastOrNull() ?: currentFix
         val hinge = foldInfo.hingeBoundsPx
+        // Hinge bounds are window coordinates; make them relative to this
+        // container (which sits inside Scaffold and window insets) first.
         val tabletopTopFraction = if (hinge != null && maxHeight > 0.dp) {
-            val hingePx = with(density) { hinge.centerY().toFloat() }
             val totalPx = with(density) { maxHeight.toPx() }
-            if (totalPx > 0f) (hingePx / totalPx).coerceIn(0.3f, 0.7f) else 0.5f
+            if (totalPx > 0f) {
+                ((hinge.centerY() - containerWindowPos.y) / totalPx).coerceIn(0.3f, 0.7f)
+            } else {
+                0.5f
+            }
         } else {
             0.5f
         }
         val bookLeftFraction = if (hinge != null && maxWidth > 0.dp) {
-            val hingePx = with(density) { hinge.centerX().toFloat() }
             val totalPx = with(density) { maxWidth.toPx() }
-            if (totalPx > 0f) (hingePx / totalPx).coerceIn(0.3f, 0.7f) else 0.5f
+            if (totalPx > 0f) {
+                ((hinge.centerX() - containerWindowPos.x) / totalPx).coerceIn(0.3f, 0.7f)
+            } else {
+                0.5f
+            }
         } else {
             0.5f
         }
@@ -721,29 +727,6 @@ fun RecordScreen(
         )
     }
 
-    if (serviceStartError != null) {
-        AlertDialog(
-            onDismissRequest = { serviceStartError = null },
-            title = { Text("Recording service could not start") },
-            text = {
-                Text(
-                    "Recording would not continue safely in the background, " +
-                        "so this session was not started in the service. " +
-                        (serviceStartError ?: "")
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        serviceStartError = null
-                        viewModel.discard()
-                    }
-                ) {
-                    Text("OK")
-                }
-            }
-        )
-    }
 }
 
 @Composable

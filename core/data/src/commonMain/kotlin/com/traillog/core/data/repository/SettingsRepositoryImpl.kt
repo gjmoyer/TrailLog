@@ -22,7 +22,9 @@ class SettingsRepositoryImpl(
 
     override val settings: Flow<AppSettings> = dataStore.data
         .catch { error ->
-            if (error is CorruptionException) {
+            // CorruptionException is an IOException; either means "fall
+            // back to defaults" here rather than failing every collector.
+            if (error is CorruptionException || error is java.io.IOException) {
                 emit(emptyPreferences())
             } else {
                 throw error

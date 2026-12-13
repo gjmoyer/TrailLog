@@ -7,6 +7,7 @@ import com.traillog.core.domain.format.Formatters
 import com.traillog.core.domain.model.ActivityStatus
 import com.traillog.core.domain.model.GeoPoint
 import com.traillog.core.domain.repository.ActivityRepository
+import com.traillog.core.domain.repository.HealthPort
 import com.traillog.core.domain.repository.SettingsRepository
 import com.traillog.recording.RecordingManager
 import com.traillog.recording.RecordingStatus
@@ -27,6 +28,7 @@ class HistoryViewModel(
     private val activityRepository: ActivityRepository,
     private val recordingManager: RecordingManager,
     private val settingsRepository: SettingsRepository,
+    private val healthPort: HealthPort,
     private val appContext: android.content.Context
 ) : ViewModel() {
 
@@ -63,21 +65,21 @@ class HistoryViewModel(
         refreshKey.value += 1
     }
 
-    private val _sparklinePoints = MutableStateFlow<Map<Long, List<GeoPoint>>>(emptyMap())
-    val sparklinePoints: StateFlow<Map<Long, List<GeoPoint>>> = _sparklinePoints
+    private val sparklineFlows = mutableMapOf<Long, MutableStateFlow<List<GeoPoint>>>()
 
-    init {
-        viewModelScope.launch {
-            activityRepository.observeActivities()
-                .catch { emit(emptyList()) }
-                .map { activities -> activities.map { it.id } }
-                .distinctUntilChanged()
-                .collect { ids ->
-                    _sparklinePoints.value = ids.associateWith { id ->
-                        activityRepository.getSparklinePoints(id)
-                    }
-                }
+    /**
+     * Per-activity sparkline loaded on first use, so scrolling a long
+     * history does not query every track up front. Flows are cached for
+     * the life of this view model.
+     */
+    fun sparklineFor(activityId: Long): StateFlow<List<GeoPoint>> {
+        sparklineFlows[activityId]?.let { return it }
+        val flow = MutableStateFlow<List<GeoPoint>>(emptyList())
+        sparklineFlows[activityId] = flow
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { flow.value = activityRepository.getSparklinePoints(activityId) }
         }
+        return flow
     }
 
     suspend fun prepareDelete(activityId: Long): DeletedActivity? {
@@ -102,6 +104,9 @@ class HistoryViewModel(
             deleted.photos.forEach { photo ->
                 runCatching { java.io.File(photo.filePath).delete() }
             }
+            // The undo window has closed, so the Health Connect session
+            // for the deleted activity goes too.
+            runCatching { healthPort.deleteWorkout(deleted.activity.id) }
         }
     }
 
@@ -117,14 +122,21 @@ class HistoryViewModel(
             deleted.checkpoints.forEach { checkpoint ->
                 activityRepository.addCheckpoint(checkpoint.copy(id = 0L, activityId = newId))
             }
-            val units = settingsRepository.settings.first().units
-            com.traillog.widget.WidgetStateStore.recordLastActivity(
-                context = appContext,
-                activityId = newId,
-                title = deleted.activity.title,
-                typeLabel = deleted.activity.type.label,
-                distanceText = Formatters.formatDistance(deleted.activity.distanceMeters, units)
-            )
+            // The widget shows the most recent activity, which is not
+            // necessarily the one just restored.
+            val latest = activityRepository.observeActivities().first()
+                .maxByOrNull { it.startEpochMillis }
+            if (latest != null) {
+                val units = settingsRepository.settings.first().units
+                com.traillog.widget.WidgetStateStore.recordLastActivity(
+                    context = appContext,
+                    activityId = latest.id,
+                    title = latest.title,
+                    typeLabel = latest.type.label,
+                    distanceText = Formatters.formatDistance(latest.distanceMeters, units),
+                    distanceMeters = latest.distanceMeters
+                )
+            }
             com.traillog.widget.WidgetStateStore.refresh(appContext)
         }
     }

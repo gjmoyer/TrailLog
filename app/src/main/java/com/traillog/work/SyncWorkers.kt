@@ -88,7 +88,8 @@ class ActivityProcessingWorker(
             activityId = updated.id,
             title = updated.title,
             typeLabel = updated.type.label,
-            distanceText = Formatters.formatDistance(updated.distanceMeters, units)
+            distanceText = Formatters.formatDistance(updated.distanceMeters, units),
+            distanceMeters = updated.distanceMeters
         )
         runCatching { TrailLogWidget().updateAll(applicationContext) }
 

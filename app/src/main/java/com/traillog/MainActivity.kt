@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.remember
 import androidx.core.net.toUri
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
@@ -18,7 +19,9 @@ import com.traillog.core.domain.repository.SettingsRepository
 import com.traillog.core.domain.settings.AppSettings
 import com.traillog.ui.navigation.TrailLogNav
 import com.traillog.ui.theme.TrailLogTheme
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
 import org.koin.android.ext.android.inject
 
 class MainActivity : FragmentActivity() {
@@ -34,8 +37,17 @@ class MainActivity : FragmentActivity() {
         // Consume the intent so rotation does not replay the deep link.
         setIntent(Intent())
         setContent {
+            // Remembered so the catch operator is not re-applied on every
+            // recomposition. Never strand the user on the blank loading
+            // surface: fall back to defaults and let the app run.
+            val settingsFlow = remember {
+                settingsRepository.settings.catch { error ->
+                    Log.e("TrailLog", "Settings failed to load; using defaults", error)
+                    emit(AppSettings())
+                }
+            }
             val settingsState =
-                settingsRepository.settings.collectAsStateWithLifecycle(
+                settingsFlow.collectAsStateWithLifecycle(
                     initialValue = null as AppSettings?
                 )
             val settings = settingsState.value

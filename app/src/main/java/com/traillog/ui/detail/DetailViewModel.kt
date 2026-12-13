@@ -5,10 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.traillog.core.domain.model.ActivityStatus
 import com.traillog.core.domain.repository.ActivityRepository
+import com.traillog.core.domain.repository.HealthPort
 import com.traillog.core.domain.repository.SettingsRepository
 import com.traillog.core.domain.repository.WeatherRepository
 import com.traillog.recording.RecordingManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -21,6 +23,7 @@ class DetailViewModel(
     private val weatherRepository: WeatherRepository,
     settingsRepository: SettingsRepository,
     recordingManager: com.traillog.recording.RecordingManager,
+    private val healthPort: HealthPort,
     private val appContext: android.content.Context
 ) : ViewModel() {
 
@@ -70,16 +73,24 @@ class DetailViewModel(
 
     fun rename(newTitle: String) {
         viewModelScope.launch {
-            val current = _uiState.value.activity ?: return@launch
+            // Re-read so a concurrent background update (place name from
+            // processing) is not reverted by this stale snapshot.
+            val current = activityRepository.getActivity(activityId)
+                ?: _uiState.value.activity ?: return@launch
             val cleaned = newTitle.trim().take(120)
             if (cleaned.isEmpty() || cleaned == current.title) return@launch
             activityRepository.updateActivity(current.copy(title = cleaned))
+            com.traillog.widget.WidgetStateStore.updateTitleIfMatches(
+                appContext, activityId, cleaned
+            )
+            com.traillog.widget.WidgetStateStore.refresh(appContext)
         }
     }
 
     fun delete(onDeleted: () -> Unit) {
         viewModelScope.launch {
             val photos = activityRepository.getPhotos(activityId)
+            runCatching { healthPort.deleteWorkout(activityId) }
             activityRepository.deleteActivity(activityId)
             com.traillog.widget.WidgetStateStore.clearIfMatches(appContext, activityId)
             withContext(Dispatchers.IO) {
@@ -91,8 +102,12 @@ class DetailViewModel(
         }
     }
 
+    private var loadJob: Job? = null
+
     private fun load() {
-        viewModelScope.launch {
+        // A slower earlier load must not overwrite a newer reload.
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             val activity = activityRepository.getActivity(activityId)
             if (activity == null) {
                 _uiState.value = _uiState.value.copy(loading = false, activity = null)

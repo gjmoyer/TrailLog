@@ -52,7 +52,7 @@ class HealthGateway(
             startZoneOffset = ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(activity.startEpochMillis)),
             endTime = Instant.ofEpochMilli(endEpochMillis),
             endZoneOffset = ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(endEpochMillis)),
-            metadata = Metadata.manualEntryWithId("traillog-activity-${activity.id}"),
+            metadata = Metadata.manualEntryWithId(clientRecordId(activity.id)),
             exerciseType = when (activity.type) {
                 ActivityType.HIKE -> ExerciseSessionRecord.EXERCISE_TYPE_HIKING
                 ActivityType.RUN -> ExerciseSessionRecord.EXERCISE_TYPE_RUNNING
@@ -67,6 +67,21 @@ class HealthGateway(
             true
         }.getOrDefault(false)
     }
+
+    override suspend fun deleteWorkout(activityId: Long): Boolean {
+        val client = clientOrNull() ?: return false
+        if (!hasWritePermission()) return false
+        return runCatching {
+            client.deleteRecords(
+                ExerciseSessionRecord::class,
+                listOf(clientRecordId(activityId)),
+                emptyList()
+            )
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun clientRecordId(activityId: Long): String = "traillog-activity-$activityId"
 
     override suspend fun todaySteps(): Long? {
         val client = clientOrNull() ?: return null

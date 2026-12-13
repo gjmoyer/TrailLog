@@ -12,6 +12,7 @@ import com.traillog.core.domain.model.TrackPoint
 import com.traillog.core.domain.model.Weather
 import com.traillog.core.domain.settings.AppSettings
 import com.traillog.fakes.FakeActivityRepository
+import com.traillog.fakes.FakeHealthPort
 import com.traillog.fakes.FakeLocationProvider
 import com.traillog.fakes.FakeSettingsRepository
 import com.traillog.fakes.FakeSyncScheduler
@@ -79,6 +80,7 @@ class DetailViewModelTest {
         weatherRepository = weather,
         settingsRepository = settings,
         recordingManager = manager,
+        healthPort = FakeHealthPort(),
         appContext = context
     )
 

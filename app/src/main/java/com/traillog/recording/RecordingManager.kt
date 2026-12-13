@@ -78,7 +78,8 @@ class RecordingManager(
     private val activityRepository: ActivityRepository,
     private val settingsRepository: SettingsRepository,
     private val syncScheduler: SyncScheduler,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val clockMillis: () -> Long = { System.currentTimeMillis() }
 ) {
 
     private val _state = MutableStateFlow(RecordingState())
@@ -147,7 +148,7 @@ class RecordingManager(
         }
 
         simulatorEnabled = settingsRepository.settings.first().simulatorEnabled
-        val now = System.currentTimeMillis()
+        val now = clockMillis()
         val activity = Activity(
             type = type,
             title = defaultTitle(type, now),
@@ -179,6 +180,19 @@ class RecordingManager(
         registerSensors()
         startTicker()
         startPointCollection()
+        // The manager owns the session, so it also owns starting the
+        // foreground service. State is already RECORDING, which is what
+        // the service reads on creation. Failure leaves the in-process
+        // session running instead of silently discarding the start.
+        try {
+            RecordingService.start(appContext)
+        } catch (error: Exception) {
+            Log.e(
+                "TrailLog",
+                "Foreground service could not start; recording continues in-process",
+                error
+            )
+        }
         return id
     }
 
@@ -186,7 +200,7 @@ class RecordingManager(
         synchronized(transitionLock) {
             if (finishing) return
             if (_state.value.status != RecordingStatus.RECORDING) return
-            val now = System.currentTimeMillis()
+            val now = clockMillis()
             accumulatedSeconds += ((now - segmentStartMillis) / 1000L).coerceAtLeast(0L)
             segmentStartMillis = now
             _state.update {
@@ -205,7 +219,7 @@ class RecordingManager(
         synchronized(transitionLock) {
             if (finishing) return
             if (_state.value.status != RecordingStatus.PAUSED) return
-            segmentStartMillis = System.currentTimeMillis()
+            segmentStartMillis = clockMillis()
             // Re-anchor on the next fix so the jump across the pause does
             // not become a phantom distance segment.
             needsAnchor = true
@@ -225,7 +239,7 @@ class RecordingManager(
             activityId = current.activityId ?: return null
             finishing = true
             activityType = current.activityType
-            finishNow = System.currentTimeMillis()
+            finishNow = clockMillis()
             if (current.status == RecordingStatus.RECORDING) {
                 accumulatedSeconds += ((finishNow - segmentStartMillis) / 1000L)
                     .coerceAtLeast(0L)
@@ -281,7 +295,7 @@ class RecordingManager(
             synchronized(transitionLock) {
                 finishing = false
                 if (_state.value.status == RecordingStatus.RECORDING) {
-                    segmentStartMillis = System.currentTimeMillis()
+                    segmentStartMillis = clockMillis()
                 }
             }
             when (_state.value.status) {
@@ -346,7 +360,7 @@ class RecordingManager(
                     ActivityPhoto(
                         activityId = activityId,
                         filePath = filePath,
-                        capturedAtEpochMillis = System.currentTimeMillis(),
+                        capturedAtEpochMillis = clockMillis(),
                         latitude = point?.latitude,
                         longitude = point?.longitude
                     )
@@ -373,7 +387,7 @@ class RecordingManager(
                     Checkpoint(
                         activityId = activityId,
                         name = name.take(120),
-                        capturedAtEpochMillis = System.currentTimeMillis(),
+                        capturedAtEpochMillis = clockMillis(),
                         latitude = point?.latitude,
                         longitude = point?.longitude
                     )
@@ -400,13 +414,35 @@ class RecordingManager(
             while (isActive) {
                 val current = _state.value
                 if (current.status != RecordingStatus.IDLE) {
+                    val now = clockMillis()
                     val elapsed = if (current.status == RecordingStatus.RECORDING) {
                         accumulatedSeconds +
-                            ((System.currentTimeMillis() - segmentStartMillis) / 1000L)
+                            ((now - segmentStartMillis) / 1000L)
                     } else {
                         accumulatedSeconds
                     }
-                    _state.update { it.copy(elapsedSeconds = elapsed.coerceAtLeast(0L)) }
+                    // Watchdog: a silent location flow (tunnel, fused
+                    // outage) never completes, so derive "lost" from the
+                    // age of the newest fix instead of flow completion.
+                    var locationLost = current.locationLost
+                    if (current.status == RecordingStatus.RECORDING &&
+                        !current.simulatorActive
+                    ) {
+                        val last = current.points.lastOrNull()
+                        val startedAt = current.startedAtEpochMillis
+                        locationLost = if (last == null) {
+                            startedAt != null &&
+                                now - startedAt > LOCATION_LOST_INITIAL_DELAY_MILLIS
+                        } else {
+                            now - last.recordedAtEpochMillis > LOCATION_LOST_STALE_MILLIS
+                        }
+                    }
+                    _state.update {
+                        it.copy(
+                            elapsedSeconds = elapsed.coerceAtLeast(0L),
+                            locationLost = locationLost
+                        )
+                    }
                 }
                 delay(1_000L)
             }
@@ -448,7 +484,7 @@ class RecordingManager(
         if (simulatorEnabled) {
             simulatorJob = scope.launch {
                 simulatorBase = locationProvider.currentLocation()
-                    ?: GeoPoint(40.0150, -105.2700, 1620.0, 10f, System.currentTimeMillis())
+                    ?: GeoPoint(40.0150, -105.2700, 1620.0, 10f, clockMillis())
                 while (isActive) {
                     if (_state.value.status == RecordingStatus.RECORDING) {
                         onPoint(nextSimulatorPoint())
@@ -464,6 +500,9 @@ class RecordingManager(
     }
 
     private fun onPointLocked(point: GeoPoint) {
+        // A fix racing finish() must not enter memory after the final
+        // flush: it would never reach the database.
+        if (finishing) return
         val current = _state.value
         val activityId = current.activityId ?: return
         val last = current.points.lastOrNull()
@@ -478,7 +517,13 @@ class RecordingManager(
         } else if (last != null) {
             if (accuracy != null && accuracy > 65f) return
             if (!TrackMath.isPlausibleSegment(last, point)) return
-            addedDistance = TrackMath.haversineMeters(last, point)
+            // Match TrackMath's saved stats: a long outage is a new
+            // anchor, not movement, so it adds no live distance either.
+            addedDistance = if (TrackMath.isGapSegment(last, point)) {
+                0.0
+            } else {
+                TrackMath.haversineMeters(last, point)
+            }
         }
 
         val distanceFromStart = current.distanceMeters + addedDistance
@@ -507,7 +552,7 @@ class RecordingManager(
 
     private fun nextSimulatorPoint(): GeoPoint {
         val base = simulatorBase ?: GeoPoint(
-            40.0150, -105.2700, 1620.0, 10f, System.currentTimeMillis()
+            40.0150, -105.2700, 1620.0, 10f, clockMillis()
         )
         val speed = when (_state.value.activityType) {
             ActivityType.RIDE -> 8.0
@@ -549,7 +594,7 @@ class RecordingManager(
             longitude = longitude,
             altitudeMeters = baseAltitude + sin(simulatorDistanceMeters / 150.0) * 14.0,
             accuracyMeters = 8f,
-            recordedAtEpochMillis = System.currentTimeMillis()
+            recordedAtEpochMillis = clockMillis()
         )
     }
 
@@ -651,6 +696,12 @@ class RecordingManager(
     }
 
     private companion object {
+        /** No first fix within this window after start counts as lost. */
+        private const val LOCATION_LOST_INITIAL_DELAY_MILLIS = 15_000L
+
+        /** Newest fix older than this while recording counts as lost. */
+        private const val LOCATION_LOST_STALE_MILLIS = 30_000L
+
         /** Closed demo loop in metres east and north of the start point. */
         val SIMULATOR_ROUTE_METERS = listOf(
             0.0 to 0.0,

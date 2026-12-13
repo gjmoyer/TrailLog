@@ -14,6 +14,7 @@ import com.traillog.core.domain.repository.SettingsRepository
 import com.traillog.core.domain.settings.AppSettings
 import com.traillog.core.domain.settings.ThemeMode
 import com.traillog.fakes.FakeActivityRepository
+import com.traillog.fakes.FakeHealthPort
 import com.traillog.fakes.FakeLocationProvider
 import com.traillog.fakes.FakeSettingsRepository
 import com.traillog.fakes.FakeSyncScheduler
@@ -61,7 +62,7 @@ class HistoryScreenTest {
                     single<ActivityRepository> { repository }
                     single<SettingsRepository> { settings }
                     single<RecordingManager> { manager }
-                    viewModel { HistoryViewModel(repository, manager, settings, context) }
+                    viewModel { HistoryViewModel(repository, manager, settings, FakeHealthPort(), context) }
                 }
             )
         }

@@ -2,8 +2,11 @@ package com.traillog.widget
 
 import android.content.Context
 import com.traillog.MainActivity
+import com.traillog.core.domain.format.Formatters
+import com.traillog.core.domain.settings.DistanceUnits
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -47,6 +50,7 @@ object WidgetStateStore {
     private val KEY_TITLE = stringPreferencesKey("last_title")
     private val KEY_TYPE = stringPreferencesKey("last_type")
     private val KEY_DISTANCE = stringPreferencesKey("last_distance")
+    private val KEY_DISTANCE_METERS = doublePreferencesKey("last_distance_meters")
     private val KEY_ID = longPreferencesKey("last_activity_id")
 
     suspend fun recordLastActivity(
@@ -54,13 +58,30 @@ object WidgetStateStore {
         activityId: Long,
         title: String,
         typeLabel: String,
-        distanceText: String
+        distanceText: String,
+        distanceMeters: Double
     ) {
         context.widgetDataStore.edit { preferences ->
             preferences[KEY_ID] = activityId
             preferences[KEY_TITLE] = title
             preferences[KEY_TYPE] = typeLabel
             preferences[KEY_DISTANCE] = distanceText
+            preferences[KEY_DISTANCE_METERS] = distanceMeters
+        }
+    }
+
+    /** Rewrites the snapshot title when the shown activity is renamed. */
+    suspend fun updateTitleIfMatches(context: Context, activityId: Long, title: String) {
+        if (lastActivity(context).first().id != activityId) return
+        context.widgetDataStore.edit { it[KEY_TITLE] = title }
+    }
+
+    /** Re-formats the stored distance after a units change. */
+    suspend fun refreshDistanceText(context: Context, units: DistanceUnits) {
+        val preferences = context.widgetDataStore.data.first()
+        val meters = preferences[KEY_DISTANCE_METERS] ?: return
+        context.widgetDataStore.edit {
+            it[KEY_DISTANCE] = Formatters.formatDistance(meters, units)
         }
     }
 
@@ -73,6 +94,7 @@ object WidgetStateStore {
                 preferences.remove(KEY_TITLE)
                 preferences.remove(KEY_TYPE)
                 preferences.remove(KEY_DISTANCE)
+                preferences.remove(KEY_DISTANCE_METERS)
             }
             runCatching { TrailLogWidget().updateAll(context) }
         }

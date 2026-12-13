@@ -51,6 +51,7 @@ fun RouteMap(
     // Plain (non-state) tracker: force a camera move when follow mode is
     // re-enabled, even if the current fix has not changed since the pan.
     val followTracker = remember { FollowTracker() }
+    val renderTracker = remember { RenderTracker() }
     val routeColor = if (dark) TrailRouteDark else TrailRoute
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -110,10 +111,18 @@ fun RouteMap(
         update = { mapView ->
             val ctx = mapView.context
             val density = ctx.resources.displayMetrics.density
+            // The recording ticker recomposes every second with the same
+            // inputs; rebuilding every overlay then is wasted jank on
+            // long routes. Rebuild only when an input actually changed.
+            val needsRebuild = renderTracker.points !== points ||
+                renderTracker.checkpoints !== checkpoints ||
+                renderTracker.currentPoint != currentPoint ||
+                renderTracker.routeColor != routeColor
+            if (needsRebuild) {
             mapView.overlays.clear()
 
             if (points.size >= 2) {
-                val osmPoints = points.map { it.toOsm() }
+                val osmPoints = decimated(points).map { it.toOsm() }
                 val casing = Polyline().apply {
                     setPoints(osmPoints)
                     paint.apply {
@@ -166,6 +175,11 @@ fun RouteMap(
                     title = "You are here"
                 )
             }
+            renderTracker.points = points
+            renderTracker.checkpoints = checkpoints
+            renderTracker.currentPoint = currentPoint
+            renderTracker.routeColor = routeColor
+            }
 
             val cameraKey = if (followCurrent && currentPoint != null) {
                 if (!followTracker.wasFollowing) {
@@ -173,10 +187,12 @@ fun RouteMap(
                 }
                 followTracker.wasFollowing = true
                 "follow-${currentPoint.recordedAtEpochMillis}-${followTracker.epoch}"
-            } else if (points.isNotEmpty()) {
+            } else if (points.size >= 2) {
                 followTracker.wasFollowing = false
                 // Fit once from the first point. Including the growing size
                 // would refit on every new GPS point and fight manual pans.
+                // Gated on size >= 2 so the key is not consumed by the
+                // single-point state before a route exists to fit.
                 "fit-${points.first().latitude}-${points.first().longitude}"
             } else if (currentPoint != null && !followTracker.autoCentered) {
                 // Idle map with no route yet: center once on the first fix
@@ -207,6 +223,21 @@ fun RouteMap(
             mapView.invalidate()
         }
     )
+}
+
+/** Stride-sample long routes so polyline drawing stays cheap. */
+private fun decimated(points: List<GeoPoint>, maxPoints: Int = 1_500): List<GeoPoint> {
+    if (points.size <= maxPoints) return points
+    val stride = maxOf(1, points.size / maxPoints)
+    return points.filterIndexed { index, _ -> index % stride == 0 || index == points.lastIndex }
+}
+
+/** Last rendered inputs, kept outside snapshot state; see RouteMap. */
+private class RenderTracker {
+    var points: List<GeoPoint>? = null
+    var checkpoints: List<Checkpoint>? = null
+    var currentPoint: GeoPoint? = null
+    var routeColor: Color = Color.Unspecified
 }
 
 /** Mutable follow-mode tracker kept outside snapshot state; see RouteMap. */

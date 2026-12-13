@@ -1,0 +1,4 @@
+-- Migration 1 -> 2: no schema changes yet. This file establishes the
+-- migration path so future schema versions upgrade in place instead of
+-- requiring app data to be cleared. Add real statements to the next
+-- numbered file (2.sqm) when the schema changes.

@@ -166,6 +166,29 @@ class FakeSyncScheduler : SyncScheduler {
     }
 }
 
+class FakeHealthPort : com.traillog.core.domain.repository.HealthPort {
+    var available = true
+    var granted = true
+    val writtenIds = mutableListOf<Long>()
+    val deletedIds = mutableListOf<Long>()
+
+    override suspend fun isAvailable(): Boolean = available
+
+    override suspend fun hasWorkoutPermissions(): Boolean = granted
+
+    override suspend fun writeWorkout(activity: Activity): Boolean {
+        writtenIds.add(activity.id)
+        return granted
+    }
+
+    override suspend fun deleteWorkout(activityId: Long): Boolean {
+        deletedIds.add(activityId)
+        return true
+    }
+
+    override suspend fun todaySteps(): Long? = null
+}
+
 class FakeWeatherRepository : WeatherRepository {
     var result: Result<Weather> = Result.success(
         Weather(activityId = 0, temperatureCelsius = 20.0, fetchedAtEpochMillis = 0L)

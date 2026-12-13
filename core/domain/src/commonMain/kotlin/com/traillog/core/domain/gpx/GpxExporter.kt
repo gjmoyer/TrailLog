@@ -2,6 +2,8 @@ package com.traillog.core.domain.gpx
 
 import com.traillog.core.domain.format.formatFixed
 import com.traillog.core.domain.model.Activity
+import com.traillog.core.domain.model.GeoPoint
+import com.traillog.core.domain.model.TrackMath
 import com.traillog.core.domain.model.TrackPoint
 import kotlin.time.Instant
 
@@ -23,24 +25,54 @@ object GpxExporter {
         builder.appendLine("  <trk>")
         builder.appendLine("    <name>${escapeXml(activity.title)}</name>")
         builder.appendLine("    <type>${activity.type.name.lowercase()}</type>")
-        builder.appendLine("    <trkseg>")
-        for (trackPoint in points) {
-            val point = trackPoint.point
-            val lat = formatFixed(point.latitude, 6)
-            val lng = formatFixed(point.longitude, 6)
-            builder.appendLine("      <trkpt lat=\"$lat\" lon=\"$lng\">")
-            point.altitudeMeters?.let { altitude ->
-                builder.appendLine("        <ele>${formatFixed(altitude, 1)}</ele>")
+        // Glitch points stay out, and pause gaps start a new segment so
+        // players do not draw a straight jump across the pause.
+        val accepted = acceptedTrackPoints(points)
+        if (accepted.isEmpty()) {
+            builder.appendLine("    <trkseg>")
+            builder.appendLine("    </trkseg>")
+        } else {
+            var previous: TrackPoint? = null
+            for (trackPoint in accepted) {
+                val prev = previous
+                if (prev == null) {
+                    builder.appendLine("    <trkseg>")
+                } else if (TrackMath.isGapSegment(prev.point, trackPoint.point)) {
+                    builder.appendLine("    </trkseg>")
+                    builder.appendLine("    <trkseg>")
+                }
+                val point = trackPoint.point
+                val lat = formatFixed(point.latitude, 6)
+                val lng = formatFixed(point.longitude, 6)
+                builder.appendLine("      <trkpt lat=\"$lat\" lon=\"$lng\">")
+                point.altitudeMeters?.let { altitude ->
+                    builder.appendLine("        <ele>${formatFixed(altitude, 1)}</ele>")
+                }
+                builder.appendLine(
+                    "        <time>${Instant.fromEpochMilliseconds(point.recordedAtEpochMillis)}</time>"
+                )
+                builder.appendLine("      </trkpt>")
+                previous = trackPoint
             }
-            builder.appendLine(
-                "        <time>${Instant.fromEpochMilliseconds(point.recordedAtEpochMillis)}</time>"
-            )
-            builder.appendLine("      </trkpt>")
+            builder.appendLine("    </trkseg>")
         }
-        builder.appendLine("    </trkseg>")
         builder.appendLine("  </trk>")
         builder.appendLine("</gpx>")
         return builder.toString()
+    }
+
+    /** Same anchor rule as [TrackMath.acceptedPoints], keeping rows intact. */
+    private fun acceptedTrackPoints(points: List<TrackPoint>): List<TrackPoint> {
+        val accepted = mutableListOf<TrackPoint>()
+        var anchor: GeoPoint? = null
+        for (trackPoint in points) {
+            val from = anchor
+            if (from == null || TrackMath.isPlausibleSegment(from, trackPoint.point)) {
+                accepted.add(trackPoint)
+                anchor = trackPoint.point
+            }
+        }
+        return accepted
     }
 
     private fun escapeXml(value: String): String = value

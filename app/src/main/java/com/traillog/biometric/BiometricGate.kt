@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +73,9 @@ fun BiometricGate(
     activity: FragmentActivity,
     content: @Composable () -> Unit
 ) {
-    var unlocked by remember(enabled) { mutableStateOf(false) }
+    // Saveable so rotation does not re-lock an unlocked session; the
+    // ON_STOP observer below still re-locks whenever the app backgrounds.
+    var unlocked by rememberSaveable(enabled) { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     val available = remember(activity) {
         biometricAvailability(activity) == BiometricManager.BIOMETRIC_SUCCESS

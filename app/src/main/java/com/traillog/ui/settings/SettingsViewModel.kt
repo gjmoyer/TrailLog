@@ -15,7 +15,8 @@ import kotlinx.coroutines.launch
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
-    val healthGateway: HealthGateway
+    val healthGateway: HealthGateway,
+    private val appContext: android.content.Context
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
@@ -51,7 +52,14 @@ class SettingsViewModel(
     }
 
     fun setUnits(units: DistanceUnits) {
-        viewModelScope.launch { settingsRepository.setUnits(units) }
+        viewModelScope.launch {
+            settingsRepository.setUnits(units)
+            // The widget snapshot stores a formatted distance; re-format
+            // it from the stored metres so it follows the units setting.
+            runCatching {
+                com.traillog.widget.WidgetStateStore.refreshDistanceText(appContext, units)
+            }
+        }
     }
 
     fun setSimulatorEnabled(enabled: Boolean) {

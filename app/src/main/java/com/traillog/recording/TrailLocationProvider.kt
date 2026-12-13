@@ -16,13 +16,17 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import com.traillog.core.domain.model.GeoPoint
 import com.traillog.core.domain.repository.LocationProvider
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -46,9 +50,13 @@ class TrailLocationProvider(
             return@callbackFlow
         }
 
+        val receivedFusedFix = AtomicBoolean(false)
         val callback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
-                result.lastLocation?.let { location -> trySend(location.toGeoPoint()) }
+                result.lastLocation?.let { location ->
+                    receivedFusedFix.set(true)
+                    trySend(location.toGeoPoint())
+                }
             }
         }
         var fallbackListener: LocationListener? = null
@@ -78,6 +86,15 @@ class TrailLocationProvider(
                 .build()
             fusedClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
             fusedStarted = true
+            // A fused request can succeed yet stay silent (indoors, Play
+            // Services friction). Engage the GPS fallback late instead of
+            // waiting forever; duplicate fixes are filtered downstream.
+            launch {
+                delay(FALLBACK_DELAY_MILLIS)
+                if (!receivedFusedFix.get() && fallbackListener == null) {
+                    fallbackListener = startGpsFallback { point -> trySend(point) }
+                }
+            }
         } catch (error: Exception) {
             fallbackListener = startGpsFallback { point -> trySend(point) }
         }
@@ -107,13 +124,64 @@ class TrailLocationProvider(
         val fused = runCatching {
             withTimeoutOrNull(CURRENT_FIX_TIMEOUT_MILLIS) { awaitLastLocation() }
         }.getOrNull()
-        if (fused != null) return fused.toGeoPoint()
-        val manager = locationManager ?: return null
-        val lastKnown = runCatching {
-            manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                ?: manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+        val manager = locationManager
+        val gpsKnown = manager?.let { mgr ->
+            runCatching { mgr.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
+        }
+        val networkKnown = manager?.let { mgr ->
+            runCatching { mgr.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
+        }
+        val candidates = listOfNotNull(fused, gpsKnown, networkKnown)
+
+        // Fast path: any fresh cached fix.
+        candidates.firstOrNull { isFresh(it) }?.let { return it.toGeoPoint() }
+
+        // Active one-shot fix. Cached lastLocation is often null until
+        // updates are requested (notably on emulators), and a static
+        // emulator fix ages past the freshness window without renewing.
+        val active = runCatching {
+            withTimeoutOrNull(ACTIVE_FIX_TIMEOUT_MILLIS) { awaitCurrentLocation() }
         }.getOrNull()
-        return lastKnown?.toGeoPoint()
+        if (active != null) return active.toGeoPoint()
+
+        // Last resort: the newest known fix regardless of age. Returning
+        // null here strands the idle map at (0, 0) whenever the newest
+        // fix is older than the freshness window, which is exactly the
+        // normal state of an idle device nobody is requesting updates from.
+        return candidates.maxByOrNull { it.time }?.toGeoPoint()
+    }
+
+    private fun isFresh(location: Location): Boolean =
+        isFreshFix(location.time, System.currentTimeMillis(), MAX_FIX_AGE_MILLIS)
+
+    private suspend fun awaitCurrentLocation(): Location? {
+        if (ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) != PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return null
+        }
+        val priority = if (hasFineLocationPermission()) {
+            Priority.PRIORITY_HIGH_ACCURACY
+        } else {
+            Priority.PRIORITY_BALANCED_POWER_ACCURACY
+        }
+        val tokenSource = CancellationTokenSource()
+        return suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { tokenSource.cancel() }
+            fusedClient.getCurrentLocation(priority, tokenSource.token)
+                .addOnSuccessListener { location ->
+                    if (continuation.isActive) continuation.resume(location)
+                }
+                .addOnFailureListener { error ->
+                    if (continuation.isActive) continuation.resumeWithException(error)
+                }
+        }
     }
 
     private suspend fun awaitLastLocation(): Location? {
@@ -209,5 +277,12 @@ class TrailLocationProvider(
 
     private companion object {
         const val CURRENT_FIX_TIMEOUT_MILLIS = 3_000L
+        const val ACTIVE_FIX_TIMEOUT_MILLIS = 8_000L
+        const val MAX_FIX_AGE_MILLIS = 5 * 60 * 1_000L
+        const val FALLBACK_DELAY_MILLIS = 10_000L
     }
 }
+
+/** Freshness test for cached fixes. Zero-time fixes are never fresh. */
+internal fun isFreshFix(fixTimeMillis: Long, nowMillis: Long, maxAgeMillis: Long): Boolean =
+    fixTimeMillis > 0L && nowMillis - fixTimeMillis <= maxAgeMillis

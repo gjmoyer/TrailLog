@@ -180,6 +180,41 @@ class DomainEdgeCasesTest {
     }
 
     @Test
+    fun gpxSplitsSegmentsAtPauseGaps() {
+        fun trackPoint(lat: Double, atMillis: Long) = TrackPoint(
+            activityId = 1,
+            point = point(lat, -105.0, atMillis),
+            distanceFromStartMeters = 0.0
+        )
+        val points = listOf(
+            trackPoint(40.000, 0),
+            trackPoint(40.001, 10_000),
+            trackPoint(40.005, 610_000), // 600 s pause gap
+            trackPoint(40.006, 620_000)
+        )
+        val gpx = GpxExporter.export(activity(), points)
+        assertEquals(2, gpx.split("<trkseg>").size - 1)
+        assertEquals(4, gpx.split("<trkpt").size - 1)
+    }
+
+    @Test
+    fun gpxExcludesGlitchPoints() {
+        fun trackPoint(lat: Double, atMillis: Long) = TrackPoint(
+            activityId = 1,
+            point = point(lat, -105.0, atMillis),
+            distanceFromStartMeters = 0.0
+        )
+        val points = listOf(
+            trackPoint(40.000, 0),
+            trackPoint(40.010, 5_000), // teleport glitch: ~1.1 km in 5 s
+            trackPoint(40.001, 10_000)
+        )
+        val gpx = GpxExporter.export(activity(), points)
+        assertEquals(1, gpx.split("<trkseg>").size - 1)
+        assertEquals(2, gpx.split("<trkpt").size - 1)
+    }
+
+    @Test
     fun gpxOmitsElevationWhenAltitudeMissingAndFormatsCoordinates() {
         val points = listOf(
             TrackPoint(

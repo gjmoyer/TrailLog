@@ -25,6 +25,18 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 
+    // Unit tests and connected tests share the fakes in src/sharedTest.
+    sourceSets {
+        getByName("test") {
+            java.srcDir("src/sharedTest/java")
+            kotlin.srcDir("src/sharedTest/java")
+        }
+        getByName("androidTest") {
+            java.srcDir("src/sharedTest/java")
+            kotlin.srcDir("src/sharedTest/java")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -88,7 +100,6 @@ dependencies {
     implementation(libs.camera.view)
 
     implementation(libs.coil.compose)
-    implementation(libs.coil.network.ktor)
 
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)

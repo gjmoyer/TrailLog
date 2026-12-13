@@ -105,5 +105,8 @@ interface HealthPort {
 
     suspend fun writeWorkout(activity: Activity): Boolean
 
+    /** Removes the session [writeWorkout] stored for [activityId], if any. */
+    suspend fun deleteWorkout(activityId: Long): Boolean = false
+
     suspend fun todaySteps(): Long?
 }
