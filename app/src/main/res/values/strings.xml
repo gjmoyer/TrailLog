@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TrailLog</string>
+    <string name="widget_description">Last activity and quick record</string>
+</resources>
