@@ -14,7 +14,7 @@ enum class DistanceUnits {
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Use Android dynamic color when the device supports it. */
-    val dynamicColor: Boolean = true,
+    val dynamicColor: Boolean = false,
     val units: DistanceUnits = DistanceUnits.METRIC,
     /**
      * Developer convenience for emulator demos: synthesizes track points when

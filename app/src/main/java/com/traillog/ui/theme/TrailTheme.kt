@@ -14,162 +14,129 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.traillog.R
 import com.traillog.core.domain.settings.ThemeMode
 
-/**
- * TrailLog design system.
- *
- * Brand fallback palette is deep pine on warm stone with a restrained ochre
- * accent. The accent is reserved for the record actions, the map route, and
- * the elevation chart, so it keeps meaning. Dynamic color is available as a
- * setting and never recolors the route or chart lines.
- */
-
-val TrailPrimary = Color(0xFF2F6B3A)
-val TrailPrimaryContainer = Color(0xFFD3E8D2)
-val TrailSecondary = Color(0xFF52634F)
-val TrailSecondaryContainer = Color(0xFFD6E8CF)
-val TrailTertiary = Color(0xFFAF5E14)
-val TrailTertiaryContainer = Color(0xFFFFDCBE)
-val TrailBackground = Color(0xFFF6F3EC)
-val TrailSurfaceContainerLowest = Color(0xFFFFFFFF)
-val TrailSurfaceContainerLow = Color(0xFFF0EEE6)
-val TrailSurfaceContainer = Color(0xFFEBE8DF)
-val TrailSurfaceContainerHigh = Color(0xFFE5E2D7)
-val TrailSurfaceContainerHighest = Color(0xFFDFDBCE)
-val TrailOnSurface = Color(0xFF1A1C18)
-val TrailOnSurfaceVariant = Color(0xFF44483F)
-val TrailOutline = Color(0xFF74796E)
-val TrailOutlineVariant = Color(0xFFC4C8BB)
-
-val ForestPrimary = Color(0xFF8ED598)
-val ForestPrimaryContainer = Color(0xFF1B4D2E)
-val ForestSecondaryContainer = Color(0xFF3B4D36)
-val ForestTertiary = Color(0xFFFFB77A)
-val ForestTertiaryContainer = Color(0xFF6B3A0A)
-val ForestBackground = Color(0xFF111410)
-val ForestSurfaceContainerLowest = Color(0xFF0A0C0A)
-val ForestSurfaceContainerLow = Color(0xFF171A16)
-val ForestSurfaceContainer = Color(0xFF1B1F1A)
-val ForestSurfaceContainerHigh = Color(0xFF252A24)
-val ForestSurfaceContainerHighest = Color(0xFF2F342E)
-val ForestOnSurface = Color(0xFFE3E6DB)
-val ForestOnSurfaceVariant = Color(0xFFC4C8BB)
-val ForestOutlineVariant = Color(0xFF44483F)
-
-/** Fixed route and chart colors in both themes, independent of dynamic color. */
-val TrailRoute = Color(0xFFD84315)
-val TrailRouteDark = Color(0xFFFFAB91)
+val TrailPrimary = Color(0xFF116550)
+// Fixed route accents stay independent of wallpaper colors.
+val TrailRoute = Color(0xFFE75522)
+val TrailRouteDark = Color(0xFFFFAC7B)
 
 private val LightScheme = lightColorScheme(
     primary = TrailPrimary,
     onPrimary = Color.White,
-    primaryContainer = TrailPrimaryContainer,
-    onPrimaryContainer = Color(0xFF00210A),
-    secondary = TrailSecondary,
+    primaryContainer = Color(0xFFDBEFE5),
+    onPrimaryContainer = Color(0xFF094834),
+    secondary = Color(0xFF44665B),
     onSecondary = Color.White,
-    secondaryContainer = TrailSecondaryContainer,
-    onSecondaryContainer = Color(0xFF0E1F0D),
-    tertiary = TrailTertiary,
+    secondaryContainer = Color(0xFFE4F1E9),
+    onSecondaryContainer = Color(0xFF155140),
+    tertiary = Color(0xFFA54814),
     onTertiary = Color.White,
-    tertiaryContainer = TrailTertiaryContainer,
-    onTertiaryContainer = Color(0xFF2E1600),
-    error = Color(0xFFB3261E),
-    onError = Color.White,
-    errorContainer = Color(0xFFF9DEDC),
-    onErrorContainer = Color(0xFF410E0B),
-    background = TrailBackground,
-    onBackground = TrailOnSurface,
-    surface = TrailBackground,
-    onSurface = TrailOnSurface,
-    surfaceVariant = TrailSurfaceContainer,
-    onSurfaceVariant = TrailOnSurfaceVariant,
-    surfaceContainerLowest = TrailSurfaceContainerLowest,
-    surfaceContainerLow = TrailSurfaceContainerLow,
-    surfaceContainer = TrailSurfaceContainer,
-    surfaceContainerHigh = TrailSurfaceContainerHigh,
-    surfaceContainerHighest = TrailSurfaceContainerHighest,
-    outline = TrailOutline,
-    outlineVariant = TrailOutlineVariant,
-    inverseSurface = Color(0xFF2F312B),
-    inverseOnSurface = Color(0xFFF2F1E9),
-    inversePrimary = Color(0xFF8ED598)
+    tertiaryContainer = Color(0xFFFFE9D4),
+    onTertiaryContainer = Color(0xFF783408),
+    background = Color(0xFFF5F7F5),
+    onBackground = Color(0xFF142C26),
+    surface = Color(0xFFF5F7F5),
+    onSurface = Color(0xFF142C26),
+    surfaceVariant = Color(0xFFE8EEE9),
+    onSurfaceVariant = Color(0xFF5A6B65),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color(0xFFEEF2EF),
+    surfaceContainerHigh = Color(0xFFE7EDE9),
+    surfaceContainerHighest = Color(0xFFE0E8E3),
+    outline = Color(0xFF74857E),
+    outlineVariant = Color(0xFFDCE5DF),
+    inverseSurface = Color(0xFF193D33),
+    inverseOnSurface = Color(0xFFF4F8F5),
+    inversePrimary = Color(0xFF91E4BE)
 )
 
 private val DarkScheme = darkColorScheme(
-    primary = ForestPrimary,
-    onPrimary = Color(0xFF003914),
-    primaryContainer = ForestPrimaryContainer,
-    onPrimaryContainer = Color(0xFFC8F2D0),
-    secondary = Color(0xFFB9CCB2),
-    onSecondary = Color(0xFF24351F),
-    secondaryContainer = ForestSecondaryContainer,
-    onSecondaryContainer = Color(0xFFD3E8D2),
-    tertiary = ForestTertiary,
-    onTertiary = Color(0xFF4A2600),
-    tertiaryContainer = ForestTertiaryContainer,
-    onTertiaryContainer = Color(0xFFFFDCBE),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF8C1D18),
-    onErrorContainer = Color(0xFFFFDAD6),
-    background = ForestBackground,
-    onBackground = ForestOnSurface,
-    surface = ForestBackground,
-    onSurface = ForestOnSurface,
-    surfaceVariant = ForestSurfaceContainer,
-    onSurfaceVariant = ForestOnSurfaceVariant,
-    surfaceContainerLowest = ForestSurfaceContainerLowest,
-    surfaceContainerLow = ForestSurfaceContainerLow,
-    surfaceContainer = ForestSurfaceContainer,
-    surfaceContainerHigh = ForestSurfaceContainerHigh,
-    surfaceContainerHighest = ForestSurfaceContainerHighest,
-    outline = Color(0xFF8E9388),
-    outlineVariant = ForestOutlineVariant,
-    inverseSurface = Color(0xFFE3E6DB),
-    inverseOnSurface = Color(0xFF1A1C18),
+    primary = Color(0xFF87DDBA),
+    onPrimary = Color(0xFF052F23),
+    primaryContainer = Color(0xFF184F40),
+    onPrimaryContainer = Color(0xFFCBF8E6),
+    secondary = Color(0xFFAACFBF),
+    onSecondary = Color(0xFF173C2F),
+    secondaryContainer = Color(0xFF244338),
+    onSecondaryContainer = Color(0xFFB4EBD3),
+    tertiary = TrailRouteDark,
+    onTertiary = Color(0xFF4D220A),
+    tertiaryContainer = Color(0xFF513019),
+    onTertiaryContainer = Color(0xFFFFDBB7),
+    background = Color(0xFF0E1714),
+    onBackground = Color(0xFFECF4F0),
+    surface = Color(0xFF0E1714),
+    onSurface = Color(0xFFECF4F0),
+    surfaceVariant = Color(0xFF23362F),
+    onSurfaceVariant = Color(0xFFB0C2BA),
+    surfaceContainerLowest = Color(0xFF0B1210),
+    surfaceContainerLow = Color(0xFF192620),
+    surfaceContainer = Color(0xFF21322B),
+    surfaceContainerHigh = Color(0xFF2A3D35),
+    surfaceContainerHighest = Color(0xFF324940),
+    outline = Color(0xFF869D92),
+    outlineVariant = Color(0xFF30433A),
+    inverseSurface = Color(0xFFDBEEE3),
+    inverseOnSurface = Color(0xFF132D24),
     inversePrimary = TrailPrimary
 )
 
-val TrailShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+private val TrailShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
-private val BaseTypography = Typography()
+private val Jakarta = FontFamily(
+    listOf(400, 500, 600, 700, 800).map { weight ->
+        Font(
+            resId = R.font.plus_jakarta_sans,
+            weight = FontWeight(weight),
+            variationSettings = FontVariation.Settings(FontVariation.weight(weight))
+        )
+    }
+)
 
-val TrailTypography = Typography(
-    displaySmall = BaseTypography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
-    headlineSmall = BaseTypography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-    titleLarge = BaseTypography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-    titleMedium = BaseTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    bodyLarge = BaseTypography.bodyLarge,
-    bodyMedium = BaseTypography.bodyMedium,
-    labelLarge = BaseTypography.labelLarge.copy(fontWeight = FontWeight.Medium),
-    labelMedium = BaseTypography.labelMedium
+private fun type(size: Int, line: Int, weight: FontWeight, spacing: Double = 0.0) = TextStyle(
+    fontFamily = Jakarta,
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    fontWeight = weight,
+    letterSpacing = spacing.sp
+)
+
+private val TrailTypography = Typography(
+    displaySmall = type(42, 52, FontWeight.ExtraBold, -1.6),
+    headlineLarge = type(32, 40, FontWeight.ExtraBold, -1.0),
+    headlineMedium = type(28, 36, FontWeight.ExtraBold, -0.8),
+    headlineSmall = type(24, 32, FontWeight.Bold, -0.7),
+    titleLarge = type(21, 28, FontWeight.Bold, -0.5),
+    titleMedium = type(16, 22, FontWeight.Bold, -0.3),
+    titleSmall = type(14, 20, FontWeight.Bold, -0.15),
+    bodyLarge = type(16, 24, FontWeight.Medium),
+    bodyMedium = type(14, 21, FontWeight.Medium),
+    bodySmall = type(12, 18, FontWeight.Medium),
+    labelLarge = type(14, 20, FontWeight.Bold),
+    labelMedium = type(13, 18, FontWeight.SemiBold),
+    labelSmall = type(11, 16, FontWeight.Bold, 0.2)
 )
 
 /** Tabular figures so live timers and distances do not jitter horizontally. */
 fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
-object TrailSpacing {
-    val Xxs = 2.dp
-    val Xs = 4.dp
-    val Sm = 8.dp
-    val Md = 12.dp
-    val Lg = 16.dp
-    val Xl = 24.dp
-    val Xxl = 32.dp
-    val Xxxl = 48.dp
-}
-
 object TrailBreakpoints {
-    /** Bottom navigation bar becomes a navigation rail, grids gain a column. */
+    /** Bottom navigation bar becomes a navigation rail. */
     val MediumWidth = 600.dp
 
     /** Content stops stretching and centers at this width. */

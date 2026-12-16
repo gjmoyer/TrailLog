@@ -2,16 +2,17 @@ package com.traillog.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,11 +23,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -34,16 +39,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.traillog.core.domain.format.Formatters
+import com.traillog.core.domain.model.TrackMath
 import com.traillog.core.domain.model.TrackPoint
 import com.traillog.core.domain.settings.DistanceUnits
 import com.traillog.ui.theme.TrailRoute
 import com.traillog.ui.theme.TrailRouteDark
 import com.traillog.ui.theme.tabular
 
-/**
- * Animated elevation profile drawn with Canvas. Supports drag and tap
- * scrubbing with a readout pill, and exposes gain and loss to TalkBack.
- */
+/** Elevation by distance, with an interpolated readout on tap or drag. */
 @Composable
 fun ElevationChart(
     trackPoints: List<TrackPoint>,
@@ -52,183 +55,128 @@ fun ElevationChart(
     modifier: Modifier = Modifier
 ) {
     val samples = remember(trackPoints) {
-        trackPoints.mapNotNull { trackPoint ->
-            trackPoint.point.altitudeMeters?.let { altitude ->
-                Sample(trackPoint.distanceFromStartMeters, altitude)
-            }
+        trackPoints.mapNotNull { point ->
+            point.point.altitudeMeters?.let { Sample(point.distanceFromStartMeters, it) }
         }
     }
-    val lineColor = if (dark) TrailRouteDark else TrailRoute
-
-    if (samples.size < 2) {
-        Card(
-            modifier = modifier,
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val colors = MaterialTheme.colorScheme
+    if (samples.size < 2 || samples.last().distance <= 0) {
+        Box(modifier.padding(16.dp), contentAlignment = Alignment.Center) {
+            Text(
+                "No elevation profile for this route.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant
             )
-        ) {
-            Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "Elevation data is not available for this activity.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
         return
     }
 
-    val minAltitude = samples.minOf { it.altitude }
-    val maxAltitude = samples.maxOf { it.altitude }
-    val totalDistance = samples.last().distance
-    val gain = remember(samples) { elevationGain(samples) }
-    val loss = remember(samples) { elevationLoss(samples) }
-
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(trackPoints.size) {
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(durationMillis = 600))
+    val (gain, loss) = remember(trackPoints) { TrackMath.elevationGainAndLoss(trackPoints.map { it.point }) }
+    val low = remember(samples) { samples.minOf { it.altitude } }
+    val high = remember(samples) { samples.maxOf { it.altitude } }
+    val distance = samples.last().distance
+    val ink = if (dark) TrailRouteDark else TrailRoute
+    val axis = MaterialTheme.typography.labelSmall.tabular()
+    val progress = remember(samples) { Animatable(0f) }
+    LaunchedEffect(samples) { progress.animateTo(1f, tween(durationMillis = 520)) }
+    var fraction by remember(samples) { mutableFloatStateOf(Float.NaN) }
+    val haptics = LocalHapticFeedback.current
+    val current = remember(samples, fraction) {
+        if (fraction.isNaN()) null else sampleAtFraction(samples, fraction)
     }
 
-    var scrubFraction by remember { mutableFloatStateOf(Float.NaN) }
-    val haptics = LocalHapticFeedback.current
-    var lastTickBucket by remember { mutableFloatStateOf(-1f) }
-
-    BoxWithConstraints(
-        modifier = modifier.semantics {
-            contentDescription =
-                "Elevation chart. Gain ${Formatters.formatElevation(gain, units)}, " +
-                    "loss ${Formatters.formatElevation(loss, units)}, " +
-                    "highest ${Formatters.formatElevation(maxAltitude, units)}."
+    Column(
+        modifier = modifier.padding(16.dp).semantics {
+            contentDescription = "Elevation chart. Gain ${Formatters.formatElevation(gain, units)}, " +
+                "loss ${Formatters.formatElevation(loss, units)}, highest ${Formatters.formatElevation(high, units)}."
         }
     ) {
-        val chartWidth = maxWidth
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 8.dp)
-                .pointerInput(samples) {
-                    detectHorizontalDragGestures { change, _ ->
-                        change.consume()
-                        val fraction = (change.position.x / size.width).coerceIn(0f, 1f)
-                        scrubFraction = fraction
-                        val bucket = (fraction * 4).toInt()
-                        if (bucket != lastTickBucket.toInt()) {
-                            lastTickBucket = bucket.toFloat()
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        // Axis labels have their own gutter so they never cover the profile.
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.fillMaxHeight(),
+                verticalArrangement = if (high == low) Arrangement.Center else Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(Formatters.formatElevation(high, units), style = axis, color = colors.onSurfaceVariant)
+                if (high > low) {
+                    Text(Formatters.formatElevation(low, units), style = axis, color = colors.onSurfaceVariant)
+                }
+            }
+            Box(
+                Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp)
+                    .pointerInput(samples) {
+                        detectTapGestures { fraction = (it.x / size.width).coerceIn(0f, 1f) }
+                    }
+                    .pointerInput(samples) {
+                        detectHorizontalDragGestures { change, _ ->
+                            change.consume()
+                            val next = (change.position.x / size.width).coerceIn(0f, 1f)
+                            if (fraction.isNaN() || (next * 4).toInt() != (fraction * 4).toInt()) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            fraction = next
                         }
                     }
-                }
-                .pointerInput(samples) {
-                    detectTapGestures { offset ->
-                        scrubFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                    .drawWithCache {
+                        val w = size.width
+                        val h = size.height
+                        fun offset(sample: Sample): Offset {
+                            val relative = if (high == low) 0.5 else (sample.altitude - low) / (high - low)
+                            return Offset(w * (sample.distance / distance).toFloat(), h * (1 - relative.toFloat()))
+                        }
+
+                        val profile = Path()
+                        samples.forEachIndexed { index, sample ->
+                            val point = offset(sample)
+                            if (index == 0) profile.moveTo(point.x, point.y) else profile.lineTo(point.x, point.y)
+                        }
+                        val fill = Path().apply {
+                            addPath(profile)
+                            lineTo(w, h)
+                            lineTo(offset(samples.first()).x, h)
+                            close()
+                        }
+                        val gradient = Brush.verticalGradient(
+                            listOf(ink.copy(alpha = 0.30f), ink.copy(alpha = 0.025f))
+                        )
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+                        val stroke = Stroke(2.3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        onDrawBehind {
+                            repeat(3) { i ->
+                                val y = h * i / 2
+                                drawLine(colors.outlineVariant, Offset(0f, y), Offset(w, y), 1.dp.toPx(), pathEffect = dash)
+                            }
+                            // Reveal a cached path without re-allocating it on every frame.
+                            clipRect(left = -stroke.width, top = -stroke.width,
+                                right = (w + stroke.width) * progress.value, bottom = h + stroke.width) {
+                                drawPath(fill, gradient)
+                                drawPath(profile, ink, style = stroke)
+                            }
+                            current?.let { sample ->
+                                val marker = offset(sample)
+                                drawLine(ink, Offset(marker.x, 0f), Offset(marker.x, h), 1.dp.toPx())
+                                drawCircle(ink, 5.dp.toPx(), marker)
+                                drawCircle(colors.surfaceContainerLow, 2.5.dp.toPx(), marker)
+                            }
+                        }
                     }
+            ) {
+                if (current != null) {
+                    Text(
+                        "${Formatters.formatDistance(current.distance, units)} · ${Formatters.formatElevation(current.altitude, units)}",
+                        style = axis,
+                        color = colors.inverseOnSurface,
+                        modifier = Modifier.align(if (current.altitude < (high + low) / 2) Alignment.TopCenter else Alignment.BottomCenter)
+                            .background(colors.inverseSurface, CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
                 }
-        ) {
-            val left = 12f
-            val right = size.width - 12f
-            val top = 18f
-            val bottom = size.height - 18f
-            val range = (maxAltitude - minAltitude).takeIf { it > 0.0 } ?: 1.0
-            val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
-            val gridColor = Color.Gray.copy(alpha = 0.35f)
-            listOf(0f, 0.5f, 1f).forEach { fraction ->
-                val y = top + (bottom - top) * fraction
-                drawLine(gridColor, Offset(left, y), Offset(right, y), strokeWidth = 1f, pathEffect = dash)
-            }
-
-            fun pointAt(sample: Sample): Offset {
-                val xFraction = if (totalDistance > 0) (sample.distance / totalDistance).toFloat() else 0f
-                val yFraction = ((sample.altitude - minAltitude) / range).toFloat()
-                return Offset(
-                    x = left + xFraction * (right - left),
-                    y = bottom - yFraction * (bottom - top)
-                )
-            }
-
-            val fraction = progress.value
-            val visibleCount = fraction * (samples.size - 1)
-            val fullPoints = samples.take(visibleCount.toInt() + 1)
-            val linePath = Path()
-            fullPoints.forEachIndexed { index, sample ->
-                val point = pointAt(sample)
-                if (index == 0) linePath.moveTo(point.x, point.y) else linePath.lineTo(point.x, point.y)
-            }
-            if (visibleCount > fullPoints.size - 1 && fullPoints.isNotEmpty() && fullPoints.size < samples.size) {
-                val index = fullPoints.size - 1
-                val from = pointAt(samples[index])
-                val to = pointAt(samples[index + 1])
-                val local = visibleCount - index
-                linePath.lineTo(from.x + (to.x - from.x) * local, from.y + (to.y - from.y) * local)
-            }
-
-            val fillPath = Path().apply {
-                addPath(linePath)
-                lineTo(right * (0.5f + 0.5f * fraction), bottom)
-                lineTo(left, bottom)
-                close()
-            }
-            // Fill is rebuilt from the visible points only.
-            val properFill = Path()
-            fullPoints.forEachIndexed { index, sample ->
-                val point = pointAt(sample)
-                if (index == 0) properFill.moveTo(point.x, point.y) else properFill.lineTo(point.x, point.y)
-            }
-            if (fullPoints.isNotEmpty()) {
-                val lastVisible = pointAt(fullPoints.last())
-                properFill.lineTo(lastVisible.x, bottom)
-                properFill.lineTo(left, bottom)
-                properFill.close()
-            }
-            drawPath(properFill, lineColor.copy(alpha = 0.18f))
-            drawPath(fillPath, Color.Transparent)
-            drawPath(
-                path = linePath,
-                color = lineColor,
-                style = Stroke(width = 5f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            )
-
-            if (!scrubFraction.isNaN()) {
-                val sample = sampleAtFraction(samples, scrubFraction)
-                val marker = pointAt(sample)
-                drawLine(
-                    color = lineColor.copy(alpha = 0.55f),
-                    start = Offset(marker.x, top),
-                    end = Offset(marker.x, bottom),
-                    strokeWidth = 2f
-                )
-                drawCircle(color = lineColor, radius = 9f, center = marker)
-                drawCircle(color = Color.White, radius = 4f, center = marker)
             }
         }
-
-        Text(
-            text = Formatters.formatElevation(maxAltitude, units),
-            style = MaterialTheme.typography.labelSmall.tabular(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 4.dp)
-        )
-        Text(
-            text = Formatters.formatElevation(minAltitude, units),
-            style = MaterialTheme.typography.labelSmall.tabular(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 4.dp)
-        )
-
-        if (!scrubFraction.isNaN()) {
-            val sample = sampleAtFraction(samples, scrubFraction)
-            val pillX = (chartWidth * scrubFraction - 52.dp).coerceIn(8.dp, (chartWidth - 120.dp).coerceAtLeast(8.dp))
-            Text(
-                text = "${Formatters.formatDistance(sample.distance, units)} · " +
-                    Formatters.formatElevation(sample.altitude, units),
-                style = MaterialTheme.typography.labelMedium.tabular(),
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = pillX, y = 8.dp)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Start", style = axis, color = colors.onSurfaceVariant)
+            Text(Formatters.formatDistance(distance, units), style = axis, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -236,46 +184,15 @@ fun ElevationChart(
 private data class Sample(val distance: Double, val altitude: Double)
 
 private fun sampleAtFraction(samples: List<Sample>, fraction: Float): Sample {
-    val total = samples.last().distance.takeIf { it > 0 } ?: return samples.first()
-    val target = total * fraction
-    val next = samples.firstOrNull { it.distance >= target } ?: return samples.last()
-    val index = samples.indexOf(next)
-    if (index == 0) return next
-    val previous = samples[index - 1]
-    val span = next.distance - previous.distance
-    val local = if (span > 0) ((target - previous.distance) / span).toFloat() else 0f
-    return Sample(
-        distance = target,
-        altitude = previous.altitude + (next.altitude - previous.altitude) * local
-    )
-}
-
-private fun elevationGain(samples: List<Sample>): Double {
-    var gain = 0.0
-    var reference: Double? = null
-    for (sample in samples) {
-        val ref = reference
-        if (ref == null) {
-            reference = sample.altitude
-        } else if (sample.altitude - ref >= 1.0) {
-            gain += sample.altitude - ref
-            reference = sample.altitude
-        }
-    }
-    return gain
-}
-
-private fun elevationLoss(samples: List<Sample>): Double {
-    var loss = 0.0
-    var reference: Double? = null
-    for (sample in samples) {
-        val ref = reference
-        if (ref == null) {
-            reference = sample.altitude
-        } else if (ref - sample.altitude >= 1.0) {
-            loss += ref - sample.altitude
-            reference = sample.altitude
-        }
-    }
-    return loss
+    val target = samples.last().distance * fraction
+    val index = samples.binarySearchBy(target) { it.distance }
+    if (index >= 0) return samples[index]
+    val right = -index - 1
+    if (right == 0) return samples.first()
+    if (right >= samples.size) return samples.last()
+    val from = samples[right - 1]
+    val to = samples[right]
+    val span = to.distance - from.distance
+    val local = if (span > 0) (target - from.distance) / span else 0.0
+    return Sample(target, from.altitude + (to.altitude - from.altitude) * local)
 }

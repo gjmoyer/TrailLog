@@ -1,9 +1,12 @@
 package com.traillog.ui.history
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.traillog.core.domain.model.Activity
@@ -25,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -89,12 +93,12 @@ class HistoryScreenTest {
         }
     }
 
-    private fun showHistory() {
+    private fun showHistory(onRecord: () -> Unit = {}) {
         composeRule.setContent {
             TrailLogTheme(themeMode = ThemeMode.SYSTEM, dynamicColor = false) {
                 HistoryScreen(
                     onOpenActivity = {},
-                    onOpenRecord = {}
+                    onOpenRecord = onRecord
                 )
             }
         }
@@ -138,5 +142,48 @@ class HistoryScreenTest {
         composeRule.onNodeWithText("Only Walk").assertExists()
         composeRule.onNodeWithText("All").assertDoesNotExist()
         composeRule.onNodeWithText("Walk").assertDoesNotExist()
+    }
+
+    @Test
+    fun searchCombinesWithTypeAndCanBeCleared() {
+        seed("Creek Run", ActivityType.RUN, 4_000.0)
+        seed("Creek Path", ActivityType.WALK, 1_500.0)
+        seed("Lake Loop", ActivityType.WALK, 2_000.0)
+        showHistory()
+
+        composeRule.onNodeWithText("Walk").performClick()
+        composeRule.onNodeWithContentDescription("Search activities").performClick()
+        composeRule.onNode(hasSetTextAction()).performTextInput("creek")
+
+        composeRule.onNodeWithText("Creek Path").assertExists()
+        composeRule.onNodeWithText("Creek Run").assertDoesNotExist()
+        composeRule.onNodeWithText("Lake Loop").assertDoesNotExist()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithText("Lake Loop").assertExists()
+        composeRule.onNodeWithText("Creek Run").assertDoesNotExist()
+        composeRule.onNodeWithText("3.50 km").assertExists()
+    }
+
+    @Test
+    fun sortingByDistancePutsLongestFirstWithoutChangingTotal() {
+        seed("Long climb", ActivityType.HIKE, 8_000.0)
+        seed("Short walk", ActivityType.WALK, 1_000.0)
+        showHistory()
+
+        composeRule.onNodeWithContentDescription("Sort activities").performClick()
+        composeRule.onNodeWithText("Distance").performClick()
+        composeRule.waitForIdle()
+        val first = composeRule.onNodeWithText("Long climb").fetchSemanticsNode().boundsInRoot
+        val second = composeRule.onNodeWithText("Short walk").fetchSemanticsNode().boundsInRoot
+        assertTrue(first.top < second.top || (first.top == second.top && first.left < second.left))
+        composeRule.onNodeWithText("9.00 km").assertExists()
+    }
+
+    @Test
+    fun emptyHistoryOpensRecorder() {
+        var opened = false
+        showHistory { opened = true }
+        composeRule.onNodeWithText("Start recording").performClick()
+        composeRule.runOnIdle { assertTrue(opened) }
     }
 }

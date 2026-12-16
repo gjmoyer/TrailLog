@@ -8,49 +8,49 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DirectionsWalk
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.Straighten
-import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -59,30 +59,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import com.traillog.BuildConfig
+import com.traillog.R
 import com.traillog.biometric.biometricAvailability
-import com.traillog.core.domain.repository.SettingsRepository
-import com.traillog.core.domain.settings.AppSettings
 import com.traillog.core.domain.settings.DistanceUnits
 import com.traillog.core.domain.settings.ThemeMode
-import com.traillog.health.HealthGateway
 import com.traillog.ui.components.SectionHeader
+import com.traillog.ui.components.TrailCard
 import com.traillog.ui.theme.TrailBreakpoints
 import com.traillog.ui.theme.tabular
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
@@ -94,9 +98,9 @@ fun SettingsScreen() {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val health by viewModel.healthState.collectAsStateWithLifecycle()
 
-    val biometricAvailable = remember(context) {
+    fun biometricsReady() =
         biometricAvailability(context) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
-    }
+    var biometricAvailable by remember { mutableStateOf(biometricsReady()) }
 
     fun readPermissions(): PermissionSnapshot {
         val granted = { permission: String ->
@@ -111,7 +115,8 @@ fun SettingsScreen() {
                 true
             },
             camera = granted(Manifest.permission.CAMERA),
-            activityRecognition = granted("android.permission.ACTIVITY_RECOGNITION")
+            activityRecognition = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                granted(Manifest.permission.ACTIVITY_RECOGNITION)
         )
     }
 
@@ -121,6 +126,7 @@ fun SettingsScreen() {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 permissions = readPermissions()
+                biometricAvailable = biometricsReady()
                 viewModel.refreshHealth()
             }
         }
@@ -141,301 +147,288 @@ fun SettingsScreen() {
         viewModel.refreshHealth()
     }
 
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    fun openAppSettings() {
+        val uri = Uri.fromParts("package", context.packageName, null)
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+    }
 
-    Scaffold(
-        topBar = {
-            LargeTopAppBar(
-                title = { Text("Settings") },
-                scrollBehavior = scrollBehavior
-            )
-        }
-    ) { innerPadding ->
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val wide = maxWidth >= 700.dp && LocalDensity.current.fontScale <= 1.3f
+        val width = if (wide) minOf(maxWidth, TrailBreakpoints.ExpandedWidth) else minOf(maxWidth, 560.dp)
+        val paneWidth = if (wide) (width - 60.dp) / 2 else width - 40.dp
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            horizontalAlignment = Alignment.CenterHorizontally
+            Modifier.widthIn(max = width)
+                .fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
+                .padding(top = 18.dp, bottom = 32.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = TrailBreakpoints.ExpandedWidth)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.Top
+            Text(
+                "Settings", style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(bottom = 22.dp).semantics { heading() }
+            )
+            FlowRow(
+                maxItemsInEachRow = if (wide) 2 else 1,
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                SectionHeader("Appearance")
-                SettingsCard {
-                    SettingRow(
-                        icon = Icons.Filled.Palette,
-                        title = "Theme",
-                        subtitle = "System follows your Android theme setting."
-                    )
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            ThemeMode.entries.forEachIndexed { index, mode ->
-                                SegmentedButton(
-                                    selected = settings.themeMode == mode,
-                                    onClick = { viewModel.setThemeMode(mode) },
-                                    shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
-                                    icon = {
-                                        if (settings.themeMode == mode) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        }
-                                    },
-                                    label = { Text(mode.name.lowercase().replaceFirstChar { it.titlecase() }) }
-                                )
+                Column(Modifier.width(paneWidth)) {
+                    SectionHeader("Appearance")
+                    TrailCard {
+                        ThemeChooser(settings.themeMode, viewModel::setThemeMode)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            SettingsDivider()
+                            SwitchRow(
+                                Icons.Outlined.Palette, "Dynamic color", "Use your wallpaper colors.",
+                                settings.dynamicColor, onChange = viewModel::setDynamicColor
+                            )
+                        }
+                    }
+                    SectionHeader("Distance units", Modifier.padding(top = 22.dp))
+                    UnitChooser(settings.units, viewModel::setUnits)
+
+                    SectionHeader("Recording & privacy", Modifier.padding(top = 22.dp))
+                    TrailCard {
+                        SwitchRow(
+                            Icons.Outlined.Science, "Simulator demo points",
+                            "Use a demo route instead of live GPS.",
+                            settings.simulatorEnabled, onChange = viewModel::setSimulatorEnabled
+                        )
+                        SettingsDivider()
+                        SwitchRow(
+                            Icons.Outlined.Lock, "Biometric lock",
+                            if (biometricAvailable) "Unlock TrailLog with your fingerprint or face."
+                            else "Set up fingerprint or face unlock on your device first.",
+                            settings.biometricLockEnabled,
+                            enabled = biometricAvailable || settings.biometricLockEnabled,
+                            onChange = viewModel::setBiometricLock
+                        )
+                    }
+                }
+
+                Column(Modifier.width(paneWidth)) {
+                    SectionHeader("Permissions")
+                    TrailCard {
+                        PermissionRow(
+                            Icons.Outlined.LocationOn, "Location", "Maps your route",
+                            permissions.location, ::openAppSettings
+                        )
+                        SettingsDivider()
+                        PermissionRow(
+                            Icons.Outlined.Notifications, "Notifications", "Recording and sync updates",
+                            permissions.notifications, ::openAppSettings
+                        )
+                        SettingsDivider()
+                        PermissionRow(
+                            Icons.Outlined.CameraAlt, "Camera", "Photos and checkpoints",
+                            permissions.camera, ::openAppSettings
+                        )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            SettingsDivider()
+                            PermissionRow(
+                                Icons.AutoMirrored.Rounded.DirectionsWalk, "Activity recognition", "Counts steps",
+                                permissions.activityRecognition, ::openAppSettings
+                            )
+                        }
+                        if (!permissions.location || !permissions.notifications ||
+                            !permissions.camera || !permissions.activityRecognition) {
+                            Button(
+                                onClick = {
+                                    val wanted = mutableListOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        Manifest.permission.CAMERA
+                                    )
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        wanted += Manifest.permission.ACTIVITY_RECOGNITION
+                                    }
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        wanted += Manifest.permission.POST_NOTIFICATIONS
+                                    }
+                                    bulkPermissionLauncher.launch(wanted.toTypedArray())
+                                },
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)
+                                    .heightIn(min = 48.dp)
+                            ) { Text("Request permissions") }
+                        }
+                    }
+
+                    SectionHeader("Connections", Modifier.padding(top = 22.dp))
+                    TrailCard {
+                        SettingRow(
+                            Icons.Outlined.FavoriteBorder, "Health Connect",
+                            when {
+                                !health.checked -> "Checking availability…"
+                                !health.available -> "Unavailable on this device."
+                                health.granted -> "Connected · Finished workouts sync automatically."
+                                else -> "Connect to save workouts and read today’s step count."
+                            }
+                        )
+                        health.stepsToday?.let { steps ->
+                            Text(
+                                "$steps steps today",
+                                style = MaterialTheme.typography.titleSmall.tabular(),
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
+                        if (health.available) {
+                            TextButton(
+                                onClick = {
+                                    healthPermissionLauncher.launch(viewModel.healthGateway.requiredPermissions())
+                                },
+                                modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 6.dp)
+                            ) {
+                                Text(if (health.granted) "Manage Health Connect permissions" else "Connect to Health Connect")
                             }
                         }
                     }
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    SwitchRow(
-                        icon = Icons.Filled.Palette,
-                        title = "Dynamic color",
-                        subtitle = "Match your wallpaper colors on Android 12 and newer.",
-                        checked = settings.dynamicColor,
-                        onCheckedChange = viewModel::setDynamicColor
-                    )
-                }
 
-                SectionHeader("Units")
-                SettingsCard {
-                    SettingRow(
-                        icon = Icons.Filled.Straighten,
-                        title = "Distance units",
-                        subtitle = "Applies to distance, elevation, pace, and speed everywhere."
-                    )
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            DistanceUnits.entries.forEachIndexed { index, units ->
-                                SegmentedButton(
-                                    selected = settings.units == units,
-                                    onClick = { viewModel.setUnits(units) },
-                                    shape = SegmentedButtonDefaults.itemShape(index, DistanceUnits.entries.size),
-                                    icon = {
-                                        if (settings.units == units) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        }
-                                    },
-                                    label = { Text(if (units == DistanceUnits.METRIC) "Metric" else "Imperial") }
-                                )
-                            }
+                    SectionHeader("About", Modifier.padding(top = 22.dp))
+                    TrailCard {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "TrailLog ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                "Maps by OpenStreetMap contributors. Places from Nominatim. Weather from Open-Meteo.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
-
-                SectionHeader("Recording")
-                SettingsCard {
-                    SwitchRow(
-                        icon = Icons.Filled.Science,
-                        title = "Simulator demo points",
-                        subtitle = "When on, recordings use generated demo movement instead of real GPS. Handy in the emulator, honest in the UI badge.",
-                        checked = settings.simulatorEnabled,
-                        onCheckedChange = viewModel::setSimulatorEnabled
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    SwitchRow(
-                        icon = Icons.Filled.Lock,
-                        title = "Biometric lock",
-                        subtitle = if (biometricAvailable) {
-                            "Require fingerprint or face unlock when the app opens."
-                        } else {
-                            "No biometric is enrolled on this device, so the lock is unavailable."
-                        },
-                        checked = settings.biometricLockEnabled,
-                        enabled = biometricAvailable || settings.biometricLockEnabled,
-                        onCheckedChange = viewModel::setBiometricLock
-                    )
-                }
-
-                SectionHeader("Permissions")
-                SettingsCard {
-                    PermissionRow(
-                        icon = Icons.Filled.LocationOn,
-                        title = "Location",
-                        subtitle = "Records your route while an activity is live.",
-                        granted = permissions.location,
-                        onOpenSettings = { openAppSettings(context) }
-                    )
-                    SettingsDivider()
-                    PermissionRow(
-                        icon = Icons.Filled.Notifications,
-                        title = "Notifications",
-                        subtitle = "Shows the recording status and when processing finishes.",
-                        granted = permissions.notifications,
-                        onOpenSettings = { openAppSettings(context) }
-                    )
-                    SettingsDivider()
-                    PermissionRow(
-                        icon = Icons.Filled.PhotoCamera,
-                        title = "Camera",
-                        subtitle = "Takes activity photos and scans checkpoint codes.",
-                        granted = permissions.camera,
-                        onOpenSettings = { openAppSettings(context) }
-                    )
-                    SettingsDivider()
-                    PermissionRow(
-                        icon = Icons.Filled.DirectionsWalk,
-                        title = "Activity recognition",
-                        subtitle = "Lets the step counter sensor report steps during recordings.",
-                        granted = permissions.activityRecognition,
-                        onOpenSettings = { openAppSettings(context) }
-                    )
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Button(
-                            onClick = {
-                                val wanted = mutableListOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                                    Manifest.permission.CAMERA,
-                                    "android.permission.ACTIVITY_RECOGNITION"
-                                )
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    wanted += Manifest.permission.POST_NOTIFICATIONS
-                                }
-                                bulkPermissionLauncher.launch(wanted.toTypedArray())
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Request permissions")
-                        }
-                    }
-                }
-
-                SectionHeader("Health Connect")
-                SettingsCard {
-                    SettingRow(
-                        icon = Icons.Filled.Favorite,
-                        title = "Health Connect",
-                        subtitle = when {
-                            !health.checked -> "Checking availability…"
-                            !health.available -> "Not available on this device."
-                            health.granted -> "Connected. Finished workouts are written automatically."
-                            else -> "Not connected. Workouts stay inside TrailLog only."
-                        }
-                    )
-                    if (health.stepsToday != null) {
-                        Text(
-                            text = "Steps today: ${health.stepsToday}",
-                            style = MaterialTheme.typography.bodyMedium.tabular(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Button(
-                            onClick = {
-                                healthPermissionLauncher.launch(
-                                    viewModel.healthGateway.requiredPermissions()
-                                )
-                            },
-                            enabled = health.available,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (health.granted) "Update Health Connect permissions" else "Connect Health Connect")
-                        }
-                        Text(
-                            text = "TrailLog writes exercise sessions and reads today’s steps only after you grant permission here.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                    }
-                }
-
-                SectionHeader("About")
-                SettingsCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "TrailLog ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "Outdoor activity recorder built with Kotlin Multiplatform shared layers, Jetpack Compose, SQLDelight, Ktor, and Koin. Weather from Open-Meteo. Places from Nominatim and OpenStreetMap.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                    }
-                }
-                Box(modifier = Modifier.padding(bottom = 32.dp))
             }
         }
     }
 }
 
-private fun openAppSettings(context: android.content.Context) {
-    val intent = Intent(
-        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-        Uri.fromParts("package", context.packageName, null)
-    )
-    context.startActivity(intent)
+@Composable
+private fun ThemeChooser(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.small
+    val artwork = painterResource(R.drawable.alpine_valley)
+    Row(
+        Modifier.fillMaxWidth().padding(16.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        ThemeMode.entries.forEach { mode ->
+            val active = selected == mode
+            Column(
+                Modifier.weight(1f).clip(shape).selectable(active, role = Role.RadioButton) { onSelect(mode) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(78.dp).clip(shape)
+                        .border(if (active) 2.dp else 1.dp, if (active) colors.primary else colors.outlineVariant, shape)
+                ) {
+                    ThemePreview(artwork, mode == ThemeMode.DARK)
+                    if (mode == ThemeMode.SYSTEM) {
+                        ThemePreview(artwork, true, Modifier.drawWithContent {
+                            clipRect(left = size.width / 2) { this@drawWithContent.drawContent() }
+                        })
+                    }
+                    if (active) {
+                        Icon(
+                            Icons.Rounded.CheckCircle, null,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp).size(20.dp)
+                                .background(colors.surfaceContainerLow, CircleShape),
+                            tint = colors.primary
+                        )
+                    }
+                }
+                Text(
+                    mode.name.lowercase().replaceFirstChar { it.titlecase() },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) colors.primary else colors.onSurfaceVariant
+                )
+            }
+        }
+    }
 }
 
 @Composable
-private fun SettingsCard(content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+private fun ThemePreview(artwork: Painter, dark: Boolean, modifier: Modifier = Modifier) {
+    val background = if (dark) Color(0xFF14231D) else Color(0xFFF2F6F3)
+    val ink = if (dark) Color(0xFFD3E9E1) else Color(0xFF254238)
+    Column(
+        modifier.fillMaxSize().background(background).padding(9.dp),
+        verticalArrangement = Arrangement.SpaceEvenly
     ) {
-        Column(content = { content() })
+        Box(Modifier.fillMaxWidth(0.42f).height(5.dp).background(ink, CircleShape))
+        Image(
+            artwork, contentDescription = null,
+            contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxWidth().height(29.dp).clip(MaterialTheme.shapes.extraSmall)
+        )
+        Box(Modifier.fillMaxWidth(0.66f).height(4.dp).background(ink.copy(alpha = 0.35f), CircleShape))
+    }
+}
+
+@Composable
+private fun UnitChooser(selected: DistanceUnits, onSelect: (DistanceUnits) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    TrailCard {
+        Row(
+            Modifier.fillMaxWidth().selectableGroup().padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            DistanceUnits.entries.forEach { units ->
+                val metric = units == DistanceUnits.METRIC
+                val active = units == selected
+                Column(
+                    Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
+                        .background(if (active) colors.primary else Color.Transparent)
+                        .selectable(active, role = Role.RadioButton) { onSelect(units) }
+                        .padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        if (metric) "Metric" else "Imperial",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (active) colors.onPrimary else colors.onSurface
+                    )
+                    Text(
+                        if (metric) "km, m" else "mi, ft",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (active) colors.onPrimary else colors.onSurfaceVariant
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun SettingsDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant
-    )
-}
-
-@Composable
-private fun LeadingBadge(icon: ImageVector) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.size(22.dp)
-        )
-    }
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
 private fun SettingRow(
     icon: ImageVector,
     title: String,
-    subtitle: String
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    trailing: @Composable () -> Unit = {}
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        LeadingBadge(icon)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Box(
+            Modifier.size(38.dp).background(colors.secondaryContainer, MaterialTheme.shapes.small),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, null, Modifier.size(21.dp), tint = colors.onSecondaryContainer)
         }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        trailing()
     }
 }
 
@@ -446,33 +439,13 @@ private fun SwitchRow(
     subtitle: String,
     checked: Boolean,
     enabled: Boolean = true,
-    onCheckedChange: (Boolean) -> Unit
+    onChange: (Boolean) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    SettingRow(
+        icon, title, subtitle,
+        Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
     ) {
-        LeadingBadge(icon)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled
-        )
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -484,44 +457,13 @@ private fun PermissionRow(
     granted: Boolean,
     onOpenSettings: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    SettingRow(
+        icon, title, "${if (granted) "Granted" else "Not granted"} · $subtitle",
+        Modifier.clickable(role = Role.Button, onClickLabel = "Open app settings", onClick = onOpenSettings)
     ) {
-        LeadingBadge(icon)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        AssistChip(
-            onClick = {},
-            enabled = false,
-            label = { Text(if (granted) "Granted" else "Not granted") },
-            colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
-                containerColor = if (granted) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.errorContainer
-                },
-                labelColor = if (granted) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onErrorContainer
-                }
-            )
+        Icon(
+            Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(19.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        IconButton(onClick = onOpenSettings) {
-            Icon(
-                Icons.Filled.OpenInNew,
-                contentDescription = "Open app settings for $title"
-            )
-        }
     }
 }

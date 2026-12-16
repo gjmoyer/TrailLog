@@ -19,35 +19,36 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,33 +64,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
-import com.traillog.recording.RecordingManager
-import org.koin.androidx.compose.koinViewModel
-import kotlinx.coroutines.launch
+import com.traillog.ui.components.TrailCard
 import java.io.File
 import java.util.concurrent.Executors
+import kotlinx.coroutines.launch
+import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,7 +125,7 @@ fun CaptureScreen(
         if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    val captureLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val captureLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(captureLifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -145,46 +148,41 @@ fun CaptureScreen(
         // A fresh Camera binds with the torch off.
         torchOn = false
     }
-    var captureError by remember { mutableStateOf<String?>(null) }
+    var captureError by remember(bindKey) { mutableStateOf<String?>(null) }
 
     if (!hasPermission) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Card(
-                modifier = Modifier.padding(24.dp),
-                shape = MaterialTheme.shapes.large,
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(modifier = Modifier.padding(24.dp)) {
-                    Text(
-                        text = "Camera permission needed",
-                        style = MaterialTheme.typography.titleLarge
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+            TrailCard(Modifier.widthIn(max = 440.dp).padding(20.dp)) {
+                Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        Icons.Filled.PhotoCamera, null,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                            .padding(16.dp).size(30.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "TrailLog uses the camera to take photos during activities and to scan checkpoint codes. Photos stay on this device unless you share them.",
+                        "Allow camera access",
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 16.dp)
+                    )
+                    Text(
+                        "Take photos or scan checkpoint codes during your activity. Photos stay on this device unless you share them.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp)
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(vertical = 16.dp)
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                            Text("Grant permission")
-                        }
-                        TextButton(
-                            onClick = {
-                                val intent = Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", context.packageName, null)
-                                )
-                                context.startActivity(intent)
-                            }
-                        ) {
-                            Text("Open settings")
-                        }
-                    }
-                    TextButton(onClick = onClose) { Text("Close") }
+                    Button(
+                        onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                    ) { Text("Allow camera") }
+                    TextButton(onClick = {
+                        val uri = Uri.fromParts("package", context.packageName, null)
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+                    }) { Text("Open settings") }
+                    TextButton(onClick = onClose) { Text("Back to recording") }
                 }
             }
         }
@@ -193,7 +191,7 @@ fun CaptureScreen(
 
     val imageCaptureState = remember { mutableStateOf<ImageCapture?>(null) }
     val cameraState = remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(analyzerExecutor) {
         onDispose { analyzerExecutor.shutdownNow() }
@@ -217,37 +215,50 @@ fun CaptureScreen(
             modifier = Modifier.fillMaxSize()
         )
 
+        // Keep camera controls legible against both sky and shade.
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to Color.Black.copy(alpha = 0.6f),
+            0.24f to Color.Transparent,
+            0.68f to Color.Transparent,
+            1f to Color.Black.copy(alpha = 0.75f)
+        )))
+        val backdrop = Color.Black.copy(alpha = 0.55f)
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp, start = 8.dp, end = 8.dp),
+            Modifier.align(Alignment.TopCenter).widthIn(max = 440.dp)
+                .fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            IconButton(onClick = onClose) {
+            IconButton(onClick = onClose, modifier = Modifier.background(backdrop, CircleShape)) {
                 Icon(Icons.Filled.Close, contentDescription = "Close camera", tint = Color.White)
             }
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                SegmentedButton(
-                    selected = mode == CaptureMode.PHOTO,
-                    onClick = { mode = CaptureMode.PHOTO; bindKey++ },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    icon = {
-                        Icon(Icons.Filled.PhotoCamera, contentDescription = null)
-                    },
-                    label = { Text("Photo") }
-                )
-                SegmentedButton(
-                    selected = mode == CaptureMode.SCAN,
-                    onClick = { mode = CaptureMode.SCAN; bindKey++ },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                    icon = {
-                        Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
-                    },
-                    label = { Text("Scan") }
-                )
+            Row(
+                Modifier.weight(1f).background(backdrop, CircleShape).padding(4.dp).selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CaptureMode.entries.forEach { option ->
+                    val selected = mode == option
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 42.dp).clip(CircleShape)
+                            .background(if (selected) Color.White else Color.Transparent)
+                            .selectable(selected, role = Role.Tab) {
+                                if (!selected) {
+                                    mode = option
+                                    bindKey++
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (option == CaptureMode.PHOTO) "Photo" else "Scan",
+                            color = if (selected) Color.Black else Color.White,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+                }
             }
             IconButton(
+                modifier = Modifier.background(backdrop, CircleShape),
                 onClick = {
                     val target = !torchOn
                     val future = runCatching {
@@ -302,27 +313,23 @@ fun CaptureScreen(
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .widthIn(max = 440.dp)
                 .fillMaxWidth()
-                .padding(24.dp),
+                .padding(horizontal = 20.dp, vertical = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(Color.White.copy(alpha = 0.2f))
-                    .border(2.dp, Color.White, MaterialTheme.shapes.medium)
-            ) {
+            Box(Modifier.size(56.dp)) {
                 lastPhotoPath?.let { path ->
                     AsyncImage(
                         model = File(path),
                         contentDescription = "Last captured photo",
-                        modifier = Modifier.fillMaxSize()
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.small)
+                            .border(2.dp, Color.White, MaterialTheme.shapes.small)
                     )
                 }
             }
-
             if (mode == CaptureMode.PHOTO) {
                 Box(
                     modifier = Modifier
@@ -364,12 +371,14 @@ fun CaptureScreen(
                 }
             } else {
                 Text(
-                    text = "Point at a QR or barcode",
+                    text = "Scan a QR code or barcode",
+                    textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White,
                     modifier = Modifier
-                        .background(Color.Black.copy(alpha = 0.55f), MaterialTheme.shapes.medium)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .weight(1f).padding(horizontal = 8.dp)
+                        .background(backdrop, MaterialTheme.shapes.medium)
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
                 )
             }
 
@@ -379,12 +388,12 @@ fun CaptureScreen(
         }
 
         if (mode == CaptureMode.SCAN) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(width = 260.dp, height = 180.dp)
-                    .border(2.dp, Color.White.copy(alpha = 0.85f), MaterialTheme.shapes.large)
-            )
+            BoxWithConstraints(Modifier.align(Alignment.Center).fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(minOf(maxWidth * 0.75f, 320.dp), minOf(maxHeight * 0.36f, 190.dp))
+                        .border(2.dp, Color.White.copy(alpha = 0.88f), MaterialTheme.shapes.large)
+                )
+            }
         }
     }
 

@@ -3,23 +3,31 @@ package com.traillog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.remember
-import androidx.core.net.toUri
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.traillog.biometric.BiometricGate
-import androidx.compose.foundation.layout.safeDrawingPadding
 import com.traillog.core.domain.repository.SettingsRepository
 import com.traillog.core.domain.settings.AppSettings
 import com.traillog.ui.navigation.TrailLogNav
 import com.traillog.ui.theme.TrailLogTheme
-import android.util.Log
+import com.traillog.ui.theme.resolveDarkTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import org.koin.android.ext.android.inject
@@ -64,15 +72,30 @@ class MainActivity : FragmentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
             ) {
-                Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-                    BiometricGate(
-                        enabled = settings.biometricLockEnabled,
-                        activity = this@MainActivity
-                    ) {
-                        TrailLogNav(
-                            deepLinkUri = deepLinkState,
-                            onDeepLinkConsumed = { deepLinkState.value = null }
+                val dark = resolveDarkTheme(settings.themeMode)
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                    }
+                }
+                // Paint behind the system bars. The navigation bar or scaffold
+                // consumes the bottom inset, including when the IME is open.
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier.windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                         )
+                    ) {
+                        BiometricGate(
+                            enabled = settings.biometricLockEnabled,
+                            activity = this@MainActivity
+                        ) {
+                            TrailLogNav(
+                                deepLinkUri = deepLinkState,
+                                onDeepLinkConsumed = { deepLinkState.value = null }
+                            )
+                        }
                     }
                 }
             }

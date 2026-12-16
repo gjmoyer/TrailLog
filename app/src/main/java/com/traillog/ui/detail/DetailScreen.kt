@@ -5,14 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.provider.CalendarContract
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,89 +25,90 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AcUnit
-import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Thunderstorm
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
-import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
 import com.traillog.core.domain.format.Formatters
 import com.traillog.core.domain.gpx.GpxExporter
 import com.traillog.core.domain.model.Activity
 import com.traillog.core.domain.model.ActivityPhoto
-import com.traillog.core.domain.model.Checkpoint
 import com.traillog.core.domain.model.TrackPoint
 import com.traillog.core.domain.model.Weather
-import com.traillog.core.domain.repository.ActivityRepository
-import com.traillog.core.domain.repository.SettingsRepository
-import com.traillog.core.domain.repository.WeatherRepository
-import com.traillog.core.domain.settings.AppSettings
 import com.traillog.core.domain.settings.DistanceUnits
 import com.traillog.ui.components.ElevationChart
 import com.traillog.ui.components.RouteMap
 import com.traillog.ui.components.SectionHeader
-import com.traillog.ui.components.StatCard
+import com.traillog.ui.components.TrailCard
+import com.traillog.ui.components.activityColor
 import com.traillog.ui.components.activityTypeIcon
 import com.traillog.ui.components.formatCoordinate
 import com.traillog.ui.components.formatDateTime
 import com.traillog.ui.components.formatTime
+import com.traillog.ui.components.metricText
 import com.traillog.ui.theme.TrailBreakpoints
 import com.traillog.ui.theme.resolveDarkTheme
 import com.traillog.ui.theme.tabular
+import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -126,10 +128,32 @@ fun DetailScreen(
     val scope = rememberCoroutineScope()
     val dark = resolveDarkTheme(state.settings.themeMode)
 
+    var fullMap by remember { mutableStateOf(false) }
+    val route = remember(state.points) { state.points.map { it.point } }
+    if (fullMap && activity != null) {
+        Dialog(
+            onDismissRequest = { fullMap = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                RouteMap(
+                    points = route,
+                    checkpoints = state.checkpoints,
+                    dark = dark,
+                    modifier = Modifier.fillMaxSize(),
+                    contentDescription = "Full map of ${activity.title}"
+                )
+                MapAction(Icons.Rounded.Close, "Close map", Modifier.align(Alignment.TopEnd)) {
+                    fullMap = false
+                }
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(activity?.title ?: "Activity") },
+            CenterAlignedTopAppBar(
+                title = { Text("Activity details", style = MaterialTheme.typography.titleMedium) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -172,7 +196,7 @@ fun DetailScreen(
                         style = MaterialTheme.typography.titleLarge
                     )
                     Text(
-                        text = "It may have been deleted. Your other activities are safe in History.",
+                        text = "This activity may have been deleted.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 12.dp)
@@ -181,167 +205,99 @@ fun DetailScreen(
                 }
                 else -> {
                     val units = state.settings.units
-                    val stats = com.traillog.core.domain.model.TrackMath.computeStats(
-                        state.points.map { it.point },
-                        activity.startEpochMillis,
-                        activity.endEpochMillis
-                    )
-                    LazyColumn(
-                        modifier = Modifier
-                            .widthIn(max = TrailBreakpoints.DetailMaxWidth)
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    val elapsed = activity.elapsedSeconds.takeIf { it > 0 } ?: remember(
+                        route, activity.startEpochMillis, activity.endEpochMillis
                     ) {
-                        item {
-                            if (activity.status.name == "IN_PROGRESS") {
-                                Card(
+                        com.traillog.core.domain.model.TrackMath.computeStats(
+                            route, activity.startEpochMillis, activity.endEpochMillis
+                        ).elapsedSeconds
+                    }
+                    LazyColumn(
+                        modifier = Modifier.widthIn(max = TrailBreakpoints.DetailMaxWidth).fillMaxSize(),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        if (state.isLiveRecording) {
+                            item {
+                                Surface(
                                     onClick = onOpenRecord,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp),
-                                    shape = MaterialTheme.shapes.large,
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                                    ),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.tertiaryContainer
                                 ) {
                                     Text(
-                                        text = "Recording in progress. Tap to open the recorder.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        "Recording in progress · Open recorder",
+                                        style = MaterialTheme.typography.titleSmall,
                                         modifier = Modifier.padding(16.dp)
                                     )
                                 }
                             }
                         }
-                        item {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = MaterialTheme.shapes.large,
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                ),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                            ) {
-                                RouteMap(
-                                    points = remember(state.points) { state.points.map { it.point } },
-                                    checkpoints = state.checkpoints,
-                                    dark = dark,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(220.dp)
-                                        .clip(MaterialTheme.shapes.large),
-                                    contentDescription = "Map of ${activity.title}, " +
-                                        Formatters.formatDistance(activity.distanceMeters, units)
-                                )
+                        if (route.isNotEmpty()) {
+                            item {
+                                BoxWithConstraints(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)) {
+                                    RouteMap(
+                                        points = route,
+                                        checkpoints = state.checkpoints,
+                                        dark = dark,
+                                        modifier = Modifier.fillMaxWidth().height((maxWidth * 0.63f).coerceIn(200.dp, 274.dp)),
+                                        contentDescription = "Map of ${activity.title}, " +
+                                            Formatters.formatDistance(activity.distanceMeters, units)
+                                    )
+                                    MapAction(Icons.Rounded.Fullscreen, "Expand map", Modifier.align(Alignment.TopEnd)) {
+                                        fullMap = true
+                                    }
+                                }
                             }
                         }
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
-                                        activity.title,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            renameText = activity.title
-                                            showRenameDialog = true
-                                        }
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Edit,
-                                            contentDescription = "Rename activity"
-                                        )
-                                    }
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = formatDateTime(activity.startEpochMillis),
-                                        style = MaterialTheme.typography.bodyMedium.tabular(),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    AssistChip(
-                                        onClick = {},
-                                        label = { Text(activity.type.label) },
-                                        leadingIcon = {
-                                            Icon(activityTypeIcon(activity.type), contentDescription = null, modifier = Modifier.size(18.dp))
-                                        }
-                                    )
-                                }
-                                if (!activity.placeName.isNullOrBlank()) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Icon(
-                                            Icons.Filled.LocationOn,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                    val accent = activityColor(activity.type)
+                                    Icon(activityTypeIcon(activity.type), null, Modifier.size(19.dp), tint = accent)
+                                    Text(activity.type.label, style = MaterialTheme.typography.labelLarge, color = accent)
+                                    if (!activity.placeName.isNullOrBlank()) {
                                         Text(
-                                            text = activity.placeName.orEmpty(),
+                                            "·  ${activity.placeName}",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        activity.title,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        modifier = Modifier.weight(1f).semantics { heading() }
+                                    )
+                                    IconButton(onClick = {
+                                        renameText = activity.title
+                                        showRenameDialog = true
+                                    }) {
+                                        Icon(Icons.Outlined.Edit, "Rename activity", Modifier.size(21.dp),
+                                            tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                Text(
+                                    formatDateTime(activity.startEpochMillis),
+                                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
-                        item {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    StatCard(
-                                        label = "Distance",
-                                        value = Formatters.formatDistance(activity.distanceMeters, units),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    StatCard(
-                                        label = "Elevation gain",
-                                        value = Formatters.formatElevation(activity.elevationGainMeters, units),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    StatCard(
-                                        label = "Time",
-                                        value = Formatters.formatDuration(
-                                            activity.elapsedSeconds.takeIf { it > 0L }
-                                                ?: stats.elapsedSeconds
-                                        ),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    StatCard(
-                                        label = "Avg pace",
-                                        value = Formatters.formatPace(stats.averagePaceSecondsPerKm, units),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
+                        item { ActivityStats(activity, elapsed, units) }
                         item {
                             Column {
-                                SectionHeader("Elevation")
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = MaterialTheme.shapes.large,
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                    ),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                                ) {
+                                SectionHeader("Elevation profile")
+                                TrailCard {
                                     ElevationChart(
                                         trackPoints = state.points,
                                         units = units,
                                         dark = dark,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(180.dp)
+                                        modifier = Modifier.fillMaxWidth().height(176.dp)
                                     )
                                 }
                             }
@@ -354,6 +310,7 @@ fun DetailScreen(
                                         items(state.photos, key = { it.id }) { photo ->
                                             AsyncImage(
                                                 model = File(photo.filePath),
+                                                contentScale = ContentScale.Crop,
                                                 contentDescription = "Activity photo from ${formatTime(photo.capturedAtEpochMillis)}",
                                                 modifier = Modifier
                                                     .size(96.dp)
@@ -369,13 +326,7 @@ fun DetailScreen(
                             item {
                                 Column {
                                     SectionHeader("Checkpoints")
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = MaterialTheme.shapes.large,
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                                    ) {
+                                    TrailCard {
                                         Column {
                                             state.checkpoints.forEachIndexed { index, checkpoint ->
                                                 Row(
@@ -430,46 +381,24 @@ fun DetailScreen(
                             }
                         }
                         item {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = {
-                                        scope.launch {
-                                            val text = withContext(Dispatchers.IO) {
-                                                summaryText(activity, state.points, units)
+                            TrailCard {
+                                ActionRow(Icons.Filled.Download, "Export GPX") {
+                                    scope.launch {
+                                        try {
+                                            val file = withContext(Dispatchers.IO) {
+                                                writeGpxFile(context, activity, state.points)
                                             }
-                                            shareText(context, activity.title, text)
+                                            shareGpxFile(context, file, activity)
+                                        } catch (error: Exception) {
+                                            Toast.makeText(
+                                                context, "GPX export failed: ${error.message}", Toast.LENGTH_LONG
+                                            ).show()
                                         }
                                     }
-                                ) {
-                                    Icon(Icons.Filled.Share, contentDescription = null)
-                                    Text("Share", modifier = Modifier.padding(start = 8.dp))
                                 }
-                                OutlinedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            try {
-                                                val file = withContext(Dispatchers.IO) {
-                                                    writeGpxFile(context, activity, state.points)
-                                                }
-                                                shareGpxFile(context, file, activity)
-                                            } catch (error: Exception) {
-                                                Toast.makeText(
-                                                    context,
-                                                    "GPX export failed: ${error.message}",
-                                                    Toast.LENGTH_LONG
-                                                ).show()
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Icon(Icons.Filled.Download, contentDescription = null)
-                                    Text("Export GPX", modifier = Modifier.padding(start = 8.dp))
-                                }
-                                OutlinedButton(onClick = { addToCalendar(context, activity, units) }) {
-                                    Text("Add to calendar")
+                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                                ActionRow(Icons.Rounded.CalendarToday, "Add to calendar") {
+                                    addToCalendar(context, activity, units)
                                 }
                             }
                         }
@@ -515,7 +444,7 @@ fun DetailScreen(
             text = {
                 OutlinedTextField(
                     value = renameText,
-                    onValueChange = { renameText = it },
+                    onValueChange = { renameText = it.take(120) },
                     label = { Text("Title") },
                     singleLine = true,
                     isError = renameText.isBlank(),
@@ -585,6 +514,76 @@ fun DetailScreen(
 }
 
 @Composable
+private fun MapAction(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        modifier = modifier.padding(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = CircleShape,
+        shadowElevation = 3.dp
+    ) {
+        IconButton(onClick = onClick) { Icon(icon, label) }
+    }
+}
+
+@Composable
+private fun ActionRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(label, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+@Composable
+private fun ActivityStats(activity: Activity, elapsed: Long, units: DistanceUnits) {
+    val pace = if (activity.distanceMeters > 50.0) elapsed / (activity.distanceMeters / 1000.0) else null
+    TrailCard {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 17.dp)) {
+            val available = maxWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val columns = when {
+                available >= 560 -> 4
+                available >= 220 -> 2
+                else -> 1
+            }
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                maxItemsInEachRow = columns,
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Metric(Icons.Rounded.Route, "Distance",
+                    Formatters.formatDistance(activity.distanceMeters, units), Modifier.weight(1f))
+                Metric(Icons.Outlined.Schedule, "Time",
+                    Formatters.formatDuration(elapsed), Modifier.weight(1f))
+                Metric(Icons.Rounded.Terrain, "Elevation gain",
+                    Formatters.formatElevation(activity.elevationGainMeters, units), Modifier.weight(1f))
+                Metric(Icons.Rounded.Speed, "Avg pace",
+                    Formatters.formatPace(pace, units), Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Metric(icon: ImageVector, label: String, value: String, modifier: Modifier) {
+    Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            metricText(value),
+            style = MaterialTheme.typography.headlineSmall.tabular(),
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 24.sp)
+        )
+    }
+}
+
+@Composable
 private fun DetailLoading() {
     val skeletonColor = MaterialTheme.colorScheme.surfaceContainerHigh
     Column(
@@ -634,18 +633,12 @@ private fun WeatherCard(
     units: DistanceUnits,
     onRetry: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
+    TrailCard {
         when (weatherState) {
             WeatherUiState.Loading -> Column(modifier = Modifier.padding(16.dp)) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text(
-                    text = "Fetching weather for this start time and place…",
+                    text = "Loading weather…",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp)

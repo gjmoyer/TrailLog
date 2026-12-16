@@ -1,9 +1,7 @@
 package com.traillog.widget
 
 import android.content.Context
-import com.traillog.MainActivity
-import com.traillog.core.domain.format.Formatters
-import com.traillog.core.domain.settings.DistanceUnits
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.doublePreferencesKey
@@ -13,7 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
+import androidx.glance.ImageProvider
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
@@ -26,11 +24,17 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
-import androidx.glance.layout.Row
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
+import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import com.traillog.MainActivity
+import com.traillog.R
+import com.traillog.core.domain.format.Formatters
+import com.traillog.core.domain.settings.DistanceUnits
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -120,11 +124,7 @@ class TrailLogWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val last = runCatching { WidgetStateStore.lastActivity(context).first() }
             .getOrDefault(WidgetActivity(null, null, null, null))
-        provideContent {
-            GlanceTheme {
-                WidgetContent(last)
-            }
-        }
+        provideContent { WidgetContent(last) }
     }
 
     @androidx.compose.runtime.Composable
@@ -137,50 +137,40 @@ class TrailLogWidget : GlanceAppWidget() {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(GlanceTheme.colors.primaryContainer)
+                .background(ImageProvider(R.drawable.alpine_valley), contentScale = ContentScale.Crop)
                 .clickable(
                     actionStartActivity<MainActivity>(
                         parameters = actionParametersOf(DEEP_LINK_KEY to deepLink)
                     )
                 )
-                .padding(16.dp),
-            contentAlignment = Alignment.CenterStart
         ) {
-            Column {
-                Text(
-                    text = "TRAILLOG",
-                    style = TextStyle(
-                        color = GlanceTheme.colors.primary,
-                        fontSize = 11.sp
-                    )
-                )
-                Text(
-                    text = last.title ?: "No activities yet",
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onPrimaryContainer,
-                        fontSize = 16.sp
-                    ),
-                    maxLines = 1
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                GlanceModifier.fillMaxSize()
+                    .background(ImageProvider(R.drawable.widget_scrim))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Column {
+                    val white = ColorProvider(Color.White)
+                    val mint = ColorProvider(Color(0xFFC4F1DA))
                     Text(
-                        text = (last.typeLabel?.let { "$it · " }.orEmpty()) +
-                            (last.distanceText ?: "Tap to record your first activity"),
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onPrimaryContainer,
-                            fontSize = 13.sp
-                        ),
+                        "TRAILLOG",
+                        style = TextStyle(color = mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        last.title ?: "Start recording",
+                        modifier = GlanceModifier.padding(top = 4.dp),
+                        style = TextStyle(color = white, fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1
+                    )
+                    Text(
+                        if (last.id == null) "Hike, run, ride or walk"
+                        else listOfNotNull(last.typeLabel, last.distanceText).joinToString(" · "),
+                        modifier = GlanceModifier.padding(top = 3.dp),
+                        style = TextStyle(color = white, fontSize = 14.sp),
                         maxLines = 1
                     )
                 }
-                Text(
-                    text = if (last.id != null) "View activity" else "Start recording",
-                    style = TextStyle(
-                        color = GlanceTheme.colors.primary,
-                        fontSize = 12.sp
-                    ),
-                    modifier = GlanceModifier.padding(top = 6.dp)
-                )
             }
         }
     }

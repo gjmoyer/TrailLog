@@ -16,9 +16,19 @@ UI that adapts to phones, tablets, large screens, and foldables.
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/settings.png" width="270" alt="Settings with theme, dynamic color, units, and simulator toggles"><br><b>Settings</b></td>
-    <td colspan="2">Recordings can be renamed, filtered by activity type on the history screen, exported as GPX, shared as text, or added to the calendar. The monthly summary card always reflects the active filter.</td>
+    <td align="center"><img src="docs/screenshots/dark-history.png" width="270" alt="Activity log with dark surfaces and color-coded route previews"><br><b>Dark theme</b></td>
+    <td align="center"><img src="docs/screenshots/no-fix.png" width="270" alt="First recording with activity options and the location permission explanation"><br><b>First recording</b></td>
   </tr>
 </table>
+
+Search by name, place or activity type. Combine a search with a type
+filter to narrow the list and its monthly totals. Sort by date, distance
+or duration. Tap an activity to expand the route map, scrub the elevation
+profile, rename it, export a GPX file, share a summary or add it to the calendar.
+
+The default palette follows the system light or dark mode. Turn on
+**Dynamic color** in Settings to use wallpaper colors on Android 12 and
+later. The [artwork and font notes](docs/design.md) cover the bundled assets.
 
 ## Architecture
 
@@ -68,9 +78,9 @@ kotlinx-serialization).
 
 ## Foldables and large screens
 
-- Screens reflow at the 600dp / 840dp breakpoints: bottom bar becomes a
-  navigation rail, history becomes a two-pane layout, and detail gains a
-  wider content column.
+- At 600dp the bottom bar becomes a navigation rail. Activities and
+  Settings use two columns when the content area has at least 700dp
+  and the text scale allows it. The content width is capped at 840dp.
 - The Record screen reads the hinge bounds from `rememberFoldInfo`:
   in tabletop posture the map pane and control pane split at the hinge,
   and in book posture they split side by side at the hinge fraction.
@@ -84,8 +94,9 @@ kotlinx-serialization).
   </tr>
 </table>
 
-Captured on a Pixel 10 Pro Fold AVD (API 37). Posture was set with
-`adb emu posture 2` (half-opened) and `adb emu posture 3` (opened).
+Captured on Pixel 10a and Pixel 10 Pro Fold emulators with simulated GPS.
+For tabletop mode, put the foldable in landscape and run `adb emu posture 2`.
+Use `adb emu posture 3` to open it flat.
 
 ## Simulator mode
 
@@ -113,7 +124,7 @@ Gradle 9.9.2, Compose BOM 2026.12.00, compileSdk 37.2, minSdk 26.
 
 ## Tests
 
-63 tests cover the areas most likely to regress:
+66 tests cover the areas most likely to regress.
 
 - `:core:domain` (20) — track statistics edge cases (GPS glitches, pause
   gaps, elevation noise), locale-invariant formatters, GPX export.
@@ -124,10 +135,9 @@ Gradle 9.9.2, Compose BOM 2026.12.00, compileSdk 37.2, minSdk 26.
   (start, pause re-anchoring, pause-excluded elapsed time, finish,
   discard, flush retry, GPS-loss banner, simulator mode) and the
   History and Detail ViewModels against in-memory fakes.
-- `:app` connected tests (3) — Compose UI tests for the history type
-  filter: chips appear only for types with activities, selecting a chip
-  filters both the list and the monthly total, and a single activity
-  shows no chips.
+- `:app` connected tests (6) — Compose UI tests cover type filters,
+  monthly totals, combined search and filtering, distance sorting,
+  and opening the recorder from an empty activity log.
 
 ## Known limitations
 

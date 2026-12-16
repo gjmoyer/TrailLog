@@ -10,24 +10,20 @@ import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,32 +33,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOff
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.AlertDialog
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -78,22 +73,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import androidx.core.content.ContextCompat
+import com.traillog.R
 import com.traillog.core.domain.format.Formatters
 import com.traillog.core.domain.model.ActivityType
 import com.traillog.core.domain.model.GeoPoint
-import com.traillog.core.domain.repository.LocationProvider
-import com.traillog.core.domain.repository.SettingsRepository
-import com.traillog.core.domain.settings.AppSettings
+import com.traillog.core.domain.settings.DistanceUnits
 import com.traillog.recording.RecordingManager
 import com.traillog.recording.RecordingState
 import com.traillog.recording.RecordingStatus
@@ -101,13 +107,10 @@ import com.traillog.ui.adaptive.rememberFoldInfo
 import com.traillog.ui.components.RouteMap
 import com.traillog.ui.components.activityTypeIcon
 import com.traillog.ui.components.formatCoordinate
+import com.traillog.ui.components.metricText
 import com.traillog.ui.theme.TrailBreakpoints
 import com.traillog.ui.theme.resolveDarkTheme
 import com.traillog.ui.theme.tabular
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
@@ -222,10 +225,10 @@ fun RecordScreen(
         }
     }
 
-    val pace = if (recording.distanceMeters > 50.0 && recording.elapsedSeconds > 0) {
-        recording.elapsedSeconds / (recording.distanceMeters / 1000.0)
-    } else {
-        null
+    fun openSettings() {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        )
     }
 
     BoxWithConstraints(
@@ -259,443 +262,115 @@ fun RecordScreen(
             0.5f
         }
 
-        val panel: @Composable (Modifier) -> Unit = { panelModifier ->
-            Surface(
-                modifier = panelModifier,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = if (isRecordingSession && !foldInfo.isTabletop && !foldInfo.isBookPosture) {
-                    RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        val sideBySide = foldInfo.isBookPosture ||
+            (!foldInfo.isTabletop && (maxWidth >= 700.dp || (maxWidth >= 520.dp && maxHeight < 480.dp)))
+        val tallPane = sideBySide && maxHeight >= 520.dp
+        val sheet = !sideBySide && !foldInfo.isTabletop
+        val overlap = if (sheet) 24.dp else 0.dp
+        val mapPane: @Composable (Modifier) -> Unit = { modifier ->
+            Box(modifier) {
+                if (mapPoint != null && (permissions.locationGranted || isRecordingSession)) {
+                    RouteMap(
+                        points = recording.points,
+                        currentPoint = mapPoint,
+                        followCurrent = followMap,
+                        onUserInteracted = { followMap = false },
+                        dark = dark,
+                        modifier = Modifier.fillMaxSize(),
+                        attributionBottomPadding = overlap,
+                        contentDescription = "Map of your current location and route"
+                    )
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp + overlap),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = CircleShape,
+                        shadowElevation = 3.dp
+                    ) {
+                        IconButton(onClick = {
+                            followMap = true
+                            viewModel.refreshCurrentFix()
+                        }) {
+                            Icon(
+                                Icons.Filled.MyLocation, "Center on my location",
+                                tint = if (followMap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                 } else {
-                    RoundedCornerShape(0.dp)
-                },
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    // A world map at (0, 0) is misleading before the first fix.
+                    Image(
+                        painterResource(R.drawable.alpine_valley),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        alignment = Alignment.CenterEnd,
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                if (isRecordingSession) {
+                    RecordingStatusPill(recording, Modifier.align(Alignment.TopStart).padding(16.dp))
+                } else if (permissions.locationGranted) {
+                    GpsStatus(currentFix, ::openSettings, Modifier.align(Alignment.TopStart).padding(16.dp))
+                }
+            }
+        }
+        val panel: @Composable (Modifier) -> Unit = { modifier ->
+            Surface(
+                modifier = modifier,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = if (sheet) RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp) else RectangleShape
             ) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = TrailBreakpoints.RecordPanelMaxWidth)
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    AnimatedVisibility(
-                        visible = recording.status == RecordingStatus.PAUSED,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
+                Box(contentAlignment = Alignment.Center) {
+                    Column(
+                        modifier = Modifier.widthIn(max = TrailBreakpoints.RecordPanelMaxWidth)
+                            .fillMaxWidth().verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "Paused. Your elapsed time is frozen until you resume.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(12.dp)
+                        if (isRecordingSession) {
+                            LiveControls(
+                                recording = recording,
+                                units = settings.units,
+                                onPause = viewModel::pause,
+                                onResume = viewModel::resume,
+                                onFinish = viewModel::finish,
+                                onOpenCapture = onOpenCapture,
+                                onDiscard = { showDiscardConfirm = true }
                             )
-                        }
-                    }
-
-                    AnimatedVisibility(
-                        visible = recording.locationLost,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "GPS signal lost. Check location settings. " +
-                                    "Time keeps counting, but no new route points are arriving.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
-
-                    if (!isRecordingSession && settings.simulatorEnabled) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                                Text(
-                                    text = "Simulator demo points on. Real GPS is ignored while recording.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                            }
-                        }
-                    }
-
-                    if (!permissions.locationGranted && !isRecordingSession) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.LocationOff,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Location permission needed",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                    Text(
-                                        text = "TrailLog records your route on this device. Share precise location for the best track.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
+                        } else {
+                            StartControls(
+                                selected = selectedType,
+                                onSelect = { selectedTypeName = it.name },
+                                permissions = permissions,
+                                tallPane = tallPane,
+                                simulator = settings.simulatorEnabled,
+                                currentFix = currentFix,
+                                onOpenSettings = ::openSettings,
+                                onStart = {
+                                    if (permissions.locationGranted) viewModel.start(selectedType)
+                                    else requestPermissions()
                                 }
-                                Button(onClick = { requestPermissions() }) {
-                                    Text("Grant")
-                                }
-                            }
-                        }
-                    }
-
-                    if (!permissions.notificationsGranted && permissions.locationGranted && !isRecordingSession) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                                Text(
-                                    text = "Notifications are off. Android may hide the recording notification. You can enable them in system settings.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                            }
-                        }
-                    }
-
-                    if (!isRecordingSession) {
-                        Text(
-                            text = if (permissions.locationGranted) "Ready to record" else "Before you start",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        // FlowRow wraps instead of clipping the last chip in
-                        // narrow panes (for example the foldable tabletop
-                        // controls pane).
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ActivityType.entries.forEach { type ->
-                                FilterChip(
-                                    selected = selectedType == type,
-                                    onClick = { selectedTypeName = type.name },
-                                    label = { Text(type.label) },
-                                    leadingIcon = {
-                                        Icon(
-                                            activityTypeIcon(type),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                        Button(
-                            onClick = {
-                                if (permissions.locationGranted) {
-                                    viewModel.start(selectedType)
-                                } else {
-                                    requestPermissions()
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.tertiary,
-                                contentColor = MaterialTheme.colorScheme.onTertiary
                             )
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                            Text(
-                                "Start ${selectedType.label.lowercase()}",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(start = 8.dp)
-                            )
-                        }
-                        if (currentFix != null) {
-                            Text(
-                                text = "GPS ${formatCoordinate(currentFix!!.latitude, currentFix!!.longitude)}" +
-                                    (currentFix!!.accuracyMeters?.let { " · ±${it.toInt()} m" } ?: ""),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        TextButton(
-                            onClick = {
-                                val intent = Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", context.packageName, null)
-                                )
-                                context.startActivity(intent)
-                            }
-                        ) {
-                            Text("Open location settings")
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            LiveStat(
-                                label = "Distance",
-                                value = Formatters.formatDistance(recording.distanceMeters, settings.units),
-                                modifier = Modifier.weight(1f)
-                            )
-                            LiveStat(
-                                label = "Time",
-                                value = Formatters.formatDuration(recording.elapsedSeconds),
-                                modifier = Modifier.weight(1f)
-                            )
-                            LiveStat(
-                                label = "Pace",
-                                value = Formatters.formatPace(pace, settings.units),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        val secondary = buildString {
-                            recording.altitudeMeters?.let {
-                                append(Formatters.formatElevation(it, settings.units))
-                            }
-                            recording.accuracyMeters?.let { accuracy ->
-                                if (isNotEmpty()) append(" · ")
-                                append("GPS ±${accuracy.toInt()} m")
-                            }
-                            recording.pressureHpa?.let { pressure ->
-                                if (isNotEmpty()) append(" · ")
-                                append("${pressure.toInt()} hPa")
-                            }
-                            recording.stepsFromStart?.let { steps ->
-                                if (isNotEmpty()) append(" · ")
-                                append("$steps steps")
-                            }
-                            if (recording.simulatorActive) {
-                                if (isNotEmpty()) append(" · ")
-                                append("Simulator")
-                            }
-                        }
-                        if (secondary.isNotEmpty()) {
-                            Text(
-                                text = secondary,
-                                style = MaterialTheme.typography.bodyMedium.tabular(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (recording.status == RecordingStatus.RECORDING) {
-                                Button(
-                                    onClick = { viewModel.pause() },
-                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)
-                                ) {
-                                    Icon(Icons.Filled.Pause, contentDescription = null)
-                                    Text("Pause", modifier = Modifier.padding(start = 8.dp))
-                                }
-                            } else {
-                                Button(
-                                    onClick = { viewModel.resume() },
-                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)
-                                ) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                                    Text("Resume", modifier = Modifier.padding(start = 8.dp))
-                                }
-                            }
-                            Button(
-                                onClick = { viewModel.finish() },
-                                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            ) {
-                                Icon(Icons.Filled.Stop, contentDescription = null)
-                                Text("Finish", modifier = Modifier.padding(start = 8.dp))
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            FilledIconButton(
-                                onClick = { onOpenCapture("photo") },
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                ),
-                                modifier = Modifier.size(52.dp)
-                            ) {
-                                Icon(Icons.Filled.PhotoCamera, contentDescription = "Take photo")
-                            }
-                            FilledIconButton(
-                                onClick = { onOpenCapture("scan") },
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                ),
-                                modifier = Modifier.size(52.dp)
-                            ) {
-                                Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan checkpoint code")
-                            }
-                            Text("Photo and checkpoint attach to this recording.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                            if (!followMap) {
-                                TextButton(onClick = { followMap = true }) {
-                                    Text("Recenter")
-                                }
-                            }
-                            TextButton(onClick = { showDiscardConfirm = true }) {
-                                Text("Discard", color = MaterialTheme.colorScheme.error)
-                            }
                         }
                     }
                 }
             }
         }
-
         when {
-            foldInfo.isTabletop -> Column(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.weight(tabletopTopFraction).fillMaxWidth()) {
-                    RouteMap(
-                        points = recording.points,
-                        currentPoint = mapPoint,
-                        followCurrent = followMap,
-                        onUserInteracted = { followMap = false },
-                        dark = dark,
-                        modifier = Modifier.fillMaxSize(),
-                        contentDescription = "Map of your current location and route"
-                    )
-                    CenterOnLocationButton(
-                        onClick = {
-                            followMap = true
-                            viewModel.refreshCurrentFix()
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(16.dp)
-                    )
-                }
+            foldInfo.isTabletop -> Column(Modifier.fillMaxSize()) {
+                mapPane(Modifier.weight(tabletopTopFraction).fillMaxWidth())
                 panel(Modifier.weight(1f - tabletopTopFraction).fillMaxWidth())
             }
-            foldInfo.isBookPosture -> Row(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.weight(bookLeftFraction).fillMaxHeight()) {
-                    RouteMap(
-                        points = recording.points,
-                        currentPoint = mapPoint,
-                        followCurrent = followMap,
-                        onUserInteracted = { followMap = false },
-                        dark = dark,
-                        modifier = Modifier.fillMaxSize(),
-                        contentDescription = "Map of your current location and route"
-                    )
-                    CenterOnLocationButton(
-                        onClick = {
-                            followMap = true
-                            viewModel.refreshCurrentFix()
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(16.dp)
-                    )
-                }
-                panel(Modifier.weight(1f - bookLeftFraction).fillMaxHeight())
+            sideBySide -> Row(Modifier.fillMaxSize()) {
+                val split = if (foldInfo.isBookPosture) bookLeftFraction else
+                    (1f - 364.dp / this@BoxWithConstraints.maxWidth).coerceIn(0.42f, 0.64f)
+                mapPane(Modifier.weight(split).fillMaxHeight())
+                panel(Modifier.weight(1f - split).fillMaxHeight())
             }
-            isRecordingSession -> Box(modifier = Modifier.fillMaxSize()) {
-                RouteMap(
-                    points = recording.points,
-                    currentPoint = mapPoint,
-                    followCurrent = followMap,
-                    onUserInteracted = { followMap = false },
-                    dark = dark,
-                    modifier = Modifier.fillMaxSize(),
-                    contentDescription = "Live map following your route"
-                )
-                RecordingStatusPill(
-                    recording = recording,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(16.dp)
-                )
-                CenterOnLocationButton(
-                    onClick = {
-                        followMap = true
-                        viewModel.refreshCurrentFix()
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(16.dp)
-                )
-                panel(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                )
-            }
-            else -> Column(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    RouteMap(
-                        points = recording.points,
-                        currentPoint = mapPoint,
-                        followCurrent = followMap,
-                        onUserInteracted = { followMap = false },
-                        dark = dark,
-                        modifier = Modifier.fillMaxSize(),
-                        contentDescription = "Map of your current location"
-                    )
-                    CenterOnLocationButton(
-                        onClick = {
-                            followMap = true
-                            viewModel.refreshCurrentFix()
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(16.dp)
-                    )
-                }
-                panel(Modifier.fillMaxWidth())
+            else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(-overlap)) {
+                // Reserve space for the map even when large type makes the controls scroll.
+                val panelLimit = this@BoxWithConstraints.maxHeight * 0.68f
+                mapPane(Modifier.weight(1f).fillMaxWidth())
+                panel(Modifier.fillMaxWidth().heightIn(max = panelLimit))
             }
         }
     }
@@ -730,26 +405,6 @@ fun RecordScreen(
 }
 
 @Composable
-private fun CenterOnLocationButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    FilledIconButton(
-        onClick = onClick,
-        modifier = modifier.size(48.dp),
-        colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.primary
-        )
-    ) {
-        Icon(
-            Icons.Filled.MyLocation,
-            contentDescription = "Center on my location"
-        )
-    }
-}
-
-@Composable
 private fun RecordingStatusPill(
     recording: RecordingState,
     modifier: Modifier = Modifier
@@ -766,9 +421,8 @@ private fun RecordingStatusPill(
     )
     Surface(
         modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = CircleShape,
         shadowElevation = 2.dp
     ) {
         Row(
@@ -784,32 +438,256 @@ private fun RecordingStatusPill(
             )
             Text(
                 text = "${if (recording.status == RecordingStatus.PAUSED) "Paused" else "Recording"} · " +
-                    Formatters.formatDuration(recording.elapsedSeconds),
-                style = MaterialTheme.typography.labelLarge.tabular()
+                    recording.activityType.label + if (recording.simulatorActive) " · Simulator" else "",
+                style = MaterialTheme.typography.labelLarge
             )
         }
     }
 }
 
 @Composable
-private fun LiveStat(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    Column(
+private fun GpsStatus(fix: GeoPoint?, onClick: () -> Unit, modifier: Modifier) {
+    Surface(
+        onClick = onClick,
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = CircleShape,
+        shadowElevation = 2.dp
     ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(Icons.Rounded.BarChart, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(
+                if (fix == null) "Finding GPS…"
+                else fix.accuracyMeters?.let { "GPS · ±${it.toInt()} m" } ?: "GPS ready",
+                style = MaterialTheme.typography.labelLarge.tabular()
+            )
+            Icon(Icons.Rounded.ChevronRight, "Open location settings", Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun StartControls(
+    selected: ActivityType,
+    onSelect: (ActivityType) -> Unit,
+    permissions: PermissionState,
+    tallPane: Boolean,
+    simulator: Boolean,
+    currentFix: GeoPoint?,
+    onOpenSettings: () -> Unit,
+    onStart: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val granted = permissions.locationGranted
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
-            text = value,
-            style = MaterialTheme.typography.headlineSmall.tabular(),
-            maxLines = 1
+            if (granted) "Ready to record" else "Record an activity",
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.semantics { heading() }
         )
+        if (!granted) {
+            Text(
+                "Allow location access to map your route. Choose precise location for a more accurate track.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant
+            )
+        } else if (currentFix != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Icon(Icons.Rounded.LocationOn, null, Modifier.size(16.dp), tint = colors.primary)
+                Text(
+                    formatCoordinate(currentFix.latitude, currentFix.longitude),
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = colors.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (tallPane || maxWidth.value / LocalDensity.current.fontScale < 264) 2 else 4
+        val gap = if (tallPane) 12.dp else 8.dp
+        FlowRow(
+            Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
+            maxItemsInEachRow = columns
+        ) {
+            ActivityType.entries.forEach { type ->
+                val active = selected == type
+                Surface(
+                    selected = active,
+                    onClick = { onSelect(type) },
+                    modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (active) colors.primaryContainer else colors.surfaceContainer,
+                    contentColor = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    border = if (active) BorderStroke(1.5.dp, colors.primary) else null
+                ) {
+                    Column(
+                        Modifier.padding(vertical = if (tallPane) 21.dp else 13.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(activityTypeIcon(type), null, Modifier.size(if (tallPane) 36.dp else 28.dp))
+                        Text(type.label, style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
+        }
+    }
+
+    if (simulator) Notice("Simulator on · This recording will use a demo route in place of GPS.")
+    if (granted && !permissions.notificationsGranted) {
+        Notice("Notifications are off. Enable them in settings for recording controls on your lock screen.")
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Button(
+            onClick = onStart,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Icon(if (granted) Icons.Filled.PlayArrow else Icons.Rounded.LocationOn, null)
+            Text(
+                if (granted) "Start ${selected.label.lowercase()}" else "Allow location",
+                modifier = Modifier.padding(start = 8.dp),
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+        if (!granted || !permissions.notificationsGranted || currentFix == null) {
+            TextButton(onClick = onOpenSettings) {
+                Text(if (granted) "Open app settings" else "Open location settings")
+            }
+        }
+    }
+}
+
+@Composable
+private fun Notice(text: String, isError: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = if (isError) colors.errorContainer else colors.tertiaryContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(if (isError) Icons.Filled.LocationOff else Icons.Filled.Info, null, Modifier.size(20.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun LiveControls(
+    recording: RecordingState,
+    units: DistanceUnits,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onFinish: () -> Unit,
+    onOpenCapture: (String) -> Unit,
+    onDiscard: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val paused = recording.status == RecordingStatus.PAUSED
+    val pace = if (recording.distanceMeters > 50.0 && recording.elapsedSeconds > 0) {
+        recording.elapsedSeconds / (recording.distanceMeters / 1000.0)
+    } else null
+    if (paused) Notice("Paused · Time and distance will continue when you resume.")
+    if (recording.locationLost) {
+        Notice("GPS signal lost. Time is still running. Check your location settings.", isError = true)
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = maxWidth.value / LocalDensity.current.fontScale < 280
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            maxItemsInEachRow = if (stacked) 2 else 3,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            LiveStat("Time", Formatters.formatDuration(recording.elapsedSeconds),
+                if (stacked) Modifier.fillMaxWidth() else Modifier.weight(1f))
+            LiveStat("Distance", Formatters.formatDistance(recording.distanceMeters, units), Modifier.weight(1f))
+            LiveStat("Pace", Formatters.formatPace(pace, units), Modifier.weight(1f))
+        }
+    }
+    val secondary = listOfNotNull(
+        recording.altitudeMeters?.let { Formatters.formatElevation(it, units) },
+        recording.accuracyMeters?.let { "GPS ±${it.toInt()} m" },
+        recording.pressureHpa?.let { "${it.toInt()} hPa" },
+        recording.stepsFromStart?.let { "$it steps" }
+    )
+    if (secondary.isNotEmpty()) {
         Text(
-            text = label,
+            secondary.joinToString("  ·  "),
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.labelMedium.tabular(),
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button(
+            onClick = if (paused) onResume else onPause,
+            modifier = Modifier.weight(1f).heightIn(min = 54.dp),
+            contentPadding = PaddingValues(8.dp),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Icon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, null)
+            Text(if (paused) "Resume" else "Pause", Modifier.padding(start = 6.dp))
+        }
+        Button(
+            onClick = onFinish,
+            modifier = Modifier.weight(1f).heightIn(min = 54.dp),
+            contentPadding = PaddingValues(8.dp),
+            shape = MaterialTheme.shapes.large,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer
+            )
+        ) {
+            Icon(Icons.Filled.Stop, null)
+            Text("Finish", Modifier.padding(start = 6.dp))
+        }
+    }
+    HorizontalDivider(color = colors.outlineVariant)
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        LiveAction(Icons.Rounded.PhotoCamera, "Photo", colors.primary) { onOpenCapture("photo") }
+        LiveAction(Icons.Rounded.QrCodeScanner, "Scan", colors.primary) { onOpenCapture("scan") }
+        LiveAction(Icons.Rounded.DeleteOutline, "Discard", colors.error, onDiscard)
+    }
+}
+
+@Composable
+private fun LiveAction(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+    TextButton(onClick = onClick, colors = ButtonDefaults.textButtonColors(contentColor = color)) {
+        Icon(icon, null, Modifier.size(20.dp))
+        Text(label, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun LiveStat(label: String, value: String, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            label,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            metricText(value),
+            style = MaterialTheme.typography.headlineSmall.tabular(),
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 26.sp)
         )
     }
 }
